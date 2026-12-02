@@ -163,3 +163,58 @@ $(npm root -g)/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-client-modules/lib
 - 官方源码仓库：<https://github.com/deepseek-ai/deepseek-harness>
 - 事件映射总表：<https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/event-producer-consumer.md>
 - app-boot（profile 组装机制）：<https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/boot/app-boot/README.md#profiles>
+
+---
+
+## 6. 发布硬规则：npm token 与真实 Chrome 控制
+
+### 6.1 npm token
+
+- 有效期**只能选 7 天**。更长期限用户明确不接受，不要选 30 days。
+- 页：`https://www.npmjs.com/settings/dshplugin/tokens/granular-access-tokens/new`
+- 固定选项：
+  - Token name：`dsh-plugin hub release`
+  - Permissions：`Read and write (publish and stage)`
+  - Packages：`All packages`
+  - **Bypass two-factor authentication (2FA)：必须勾选**
+- 创建后点页面复制按钮 → 终端：
+
+  ```bash
+  T=$(pbpaste)
+  printf 'len=%s\n' "${#T}"        # 期望 40+，不要打印 token 本体
+  npm config set //registry.npmjs.org/:_authToken="$T"
+  npm whoami                        # 期望 dshplugin
+  printf '' | pbcopy
+  ```
+
+- `E401` = token 失效；`E403` 要求 2FA = 没勾 Bypass 2FA。都重建。
+- 不要用脚本读取/输出完整 token（会留在工具日志）。
+
+### 6.2 真实 Chrome 控制（只点一次允许）
+
+- 用户只做一次：真实 Chrome 打开 `chrome://inspect/#remote-debugging` → 点「开启远程调试」；macOS 首次弹「终端/node 想控制 Google Chrome」点一次允许。之后不要再要求用户点。
+- 连接：读 `~/Library/Application Support/Google/Chrome/DevToolsActivePort`（第一行端口，第二行 `/devtools/browser/<uuid>`），Node 内置 WebSocket 连 `ws://127.0.0.1:<port><path>`。
+- **禁止用 chrome-devtools MCP**：连不上会拉起 Chrome for Testing（新 profile、未登录），并导致用户反复点「允许」。
+- 一个进程、一条连接跑完整个任务；复用现有标签页，结束导航回原地址。
+- 连上先校验：GitHub 用 `meta[name="user-login"]`；npm 跳到 `/login` 即未登录。不通过就停下让用户在真实 Chrome 登录，不换浏览器。
+- 表单是 React 受控组件：用原生 setter + `input`/`change`，或 `Input.dispatchMouseEvent` 真实点击；不要用 MCP `fill`。
+- 本机复用脚本：`dsh-plugin-workspace/dsh-plugin-hub-tools/cdp.mjs`（不提交）
+  - `node cdp.mjs eval "<expr>"` / `node cdp.mjs open <url>` / `node cdp.mjs run task.mjs`
+  - `task.mjs`：`export default async ({ evaluate, navigate, click, clickElement, clickAt, type, selectAll, setInput, sleep, waitFor, send }) => { ... }`
+  - Issue 列表 / 回复 / 关闭：`dsh-plugin-workspace/dsh-plugin-hub-tools/issue-ops.mjs`
+    （`node issue-ops.mjs list` 出紧凑分类；`node issue-ops.mjs reply /tmp/jobs.json` 批量回复并关闭）
+
+### 6.3 通道选择：CDP 脚本 vs TRAE 浏览器插件
+
+| 场景 | 用哪个 | 理由 |
+| --- | --- | --- |
+| 批量 Issue 回复/关闭、重复性操作 | CDP 脚本（`issue-ops.mjs` / `cdp.mjs`） | 一个进程跑完，输出小，token 成本最低；不用快照 |
+| 一次性交互表单（npm token、GitHub Release） | TRAE 浏览器插件（`external_browser_*`） | 直接操作真实 Chrome，有稳定 ref、点击是可信手势、剪贴板可用 |
+| 需要看像素/Canvas | 截图（最后手段） | 单张截图 token 成本很高 |
+
+TRAE 浏览器插件规则：
+
+- 先 `browser_connect_plugin()`；返回 connected 才继续。
+- 读数据优先 `external_browser_evaluate` 只取需要的字段；找不到元素再用 `external_browser_snapshot({ compact: true, interactive: true })`，禁止整页快照。
+- **默认不截图**；`external_browser_take_screenshot` 只在像素级问题（Canvas、图片内容、最终视觉）时用。
+- 插件同样是「真实 Chrome + 只点一次允许」；它和 chrome-devtools MCP 不是一回事，后者仍禁用。

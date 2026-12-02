@@ -66,4 +66,4 @@ DeepSeek Harness 是开源仓库（MIT）。强烈建议把官方源码克隆到
 
 - `assets/logo.svg`：项目标识。
 - `screenshots/`：官网首页与分类页截图，README 的「官网一览」直接引用这两个文件。
-- 插件内界面截图（市场、已安装、设置、通知中心等）随版本发布，引用 `https://api.dsh-plugin.org/images/releases/<version>/`，不提交到本仓库，避免仓库里堆积过期版本的图。
+- 插件内界面截图（市场、已安装、设置、通知中心等）随版本发布，引用 `https://assets.dsh-plugin.org/images/releases/<version>/`，不提交到本仓库，避免仓库里堆积过期版本的图。
