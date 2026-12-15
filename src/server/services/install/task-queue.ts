@@ -8,9 +8,21 @@
  * 输出流式收集到任务上；卸载成功时尝试从运行中 loader 即时停用（见 loader.ts）。
  */
 import { spawn, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { requiredDistributionFiles, resolveBundlePatchFiles, type PackageManifest } from './package-entry.ts'
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import type { InstallResult, InstallTask, Invocation, QueueItem } from './install-types.ts'
 import { CAPTURE_LIMIT_BYTES, MAX_TASKS, MAX_TASK_LINES } from './install-types.ts'
 import { npmTooLowMarker } from './npm-check.ts'
@@ -170,10 +182,15 @@ function cliInvocation(profile: string): Invocation {
     // 官方插件页安装完全同一条路径 —— desktop profile 由应用独占管理的授权也在其中。
     const bootstrap = desktopCliBootstrap(entry)
     if (bootstrap !== null) {
+      // Android 上 execPath 是 linker64，直接用会把 --expose-internals 当可执行文件
+      const execPath = runtimeExecPath()
+      // Windows 上应用装在非 ASCII 目录（如 D:\新建文件夹）时，宿主 CLI 用自身脚本
+      // 路径推导内置 pnpm 位置，调用 pnpm 时会报 Cannot find module …pnpm.mjs。
+      // 经纯 ASCII 目录联接启动，让宿主推导出的运行时/pnpm 路径也是纯 ASCII。
+      const ascii = asciiDesktopInvocation(execPath, bootstrap)
       return {
-        // Android 上 execPath 是 linker64，直接用会把 --expose-internals 当可执行文件
-        file: runtimeExecPath(),
-        prefixArgs: ['--expose-internals', bootstrap],
+        file: ascii?.file ?? execPath,
+        prefixArgs: ['--expose-internals', ascii?.bootstrap ?? bootstrap],
         // cwd 用 profile 目录（asar 路径不能作 cwd），不存在时由 spawnCwdFor 回退
         cwd: spawnCwdFor(profile),
         useShell: false,
@@ -217,6 +234,62 @@ export function desktopCliBootstrap(entry: string): string | null {
     if (existsSync(candidate)) return candidate
   }
   return null
+}
+
+/** 路径里是否含非 ASCII 字符（如中文安装目录 `D:\新建文件夹`）。 */
+export function hasNonAsciiPath(target: string): boolean {
+  return /[^\x00-\x7F]/.test(target)
+}
+
+/** 把落在 appDir 下的目标改写到目录联接 junctionDir 下的同一相对位置；不在其下返回 null。 */
+export function rebaseUnderJunction(appDir: string, junctionDir: string, target: string): string | null {
+  const rel = relative(appDir, target)
+  if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) return null
+  return join(junctionDir, rel)
+}
+
+/**
+ * 在纯 ASCII 的临时目录下为应用目录建目录联接（Windows junction，无需管理员权限）。
+ * 临时目录本身含非 ASCII（如中文用户名）时改用 PUBLIC；都不行或创建失败返回 null。
+ */
+function winAsciiJunctionFor(appDir: string): string | null {
+  if (process.platform !== 'win32') return null
+  const bases = [join(tmpdir(), 'dsh-plugin-hub-ascii')]
+  if (process.env.PUBLIC) bases.push(join(process.env.PUBLIC, 'dsh-plugin-hub-ascii'))
+  const base = bases.find((dir) => !hasNonAsciiPath(dir))
+  if (base === undefined) return null
+  try {
+    mkdirSync(base, { recursive: true })
+    const key = createHash('sha1').update(appDir.toLowerCase()).digest('hex').slice(0, 12)
+    const link = join(base, key)
+    try {
+      lstatSync(link)
+      if (realpathSync(link).toLowerCase() === realpathSync(appDir).toLowerCase()) return link
+      unlinkSync(link)
+    } catch {
+      // 联接不存在，下面创建
+    }
+    symlinkSync(appDir, link, 'junction')
+    return link
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 桌面端可执行文件/引导脚本路径含非 ASCII 时，映射到纯 ASCII 目录联接下。
+ * 仅 Windows 且确有非 ASCII 字符时生效；不需要或无法创建联接时返回 null。
+ */
+export function asciiDesktopInvocation(file: string, bootstrap: string): { file: string; bootstrap: string } | null {
+  if (process.platform !== 'win32') return null
+  if (!hasNonAsciiPath(file) && !hasNonAsciiPath(bootstrap)) return null
+  const appDir = dirname(file)
+  const junction = winAsciiJunctionFor(appDir)
+  if (junction === null) return null
+  const mappedFile = rebaseUnderJunction(appDir, junction, file)
+  const mappedBootstrap = rebaseUnderJunction(appDir, junction, bootstrap)
+  if (mappedFile === null || mappedBootstrap === null) return null
+  return { file: mappedFile, bootstrap: mappedBootstrap }
 }
 
 /**

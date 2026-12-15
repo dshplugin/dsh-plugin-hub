@@ -12,7 +12,13 @@ import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { desktopCliBootstrap, hostSpawnMarker } from '../src/server/services/install/task-queue.ts'
+import {
+  asciiDesktopInvocation,
+  desktopCliBootstrap,
+  hasNonAsciiPath,
+  hostSpawnMarker,
+  rebaseUnderJunction,
+} from '../src/server/services/install/task-queue.ts'
 
 /** 造一个临时 asar 目录树，返回其 app.asar 根路径；调用方负责清理。 */
 function makeAsar(files: string[]): string {
@@ -74,6 +80,34 @@ test('desktopCliBootstrap: 布局不认识时返回 null，调用方回退原逻
   // 非打包场景（源码/dev 运行）：干脆不进入桌面分支
   assert.equal(desktopCliBootstrap('/usr/local/lib/node_modules/@deepseek-ai/dsh/lib/bin.js'), null)
   assert.equal(desktopCliBootstrap(join(tmpdir(), 'app.asar.bak', 'lib', 'index.js')), null)
+})
+
+test('hasNonAsciiPath: 识别中文/日文等非 ASCII 安装目录', () => {
+  assert.equal(hasNonAsciiPath('D:\\新建文件夹\\DeepSeek Harness.exe'), true)
+  assert.equal(hasNonAsciiPath('C:\\Users\\张三\\AppData\\Local\\Temp'), true)
+  assert.equal(hasNonAsciiPath('D:\\DSH\\DeepSeek Harness.exe'), false)
+  assert.equal(hasNonAsciiPath('/opt/homebrew/bin/dsh'), false)
+})
+
+test('rebaseUnderJunction: 把应用目录下的 exe 与引导脚本映射到 ASCII 联接路径', () => {
+  const appDir = '/Users/test/新建文件夹'
+  const junction = '/tmp/dsh-plugin-hub-ascii/abc123'
+  const file = join(appDir, 'DeepSeek Harness.exe')
+  const bootstrap = join(appDir, 'resources', 'app.asar', 'dsh', 'node_modules', '@deepseek-ai', 'dsh-desktop-host', 'lib', 'cli.js')
+  assert.equal(rebaseUnderJunction(appDir, junction, file), join(junction, 'DeepSeek Harness.exe'))
+  assert.equal(
+    rebaseUnderJunction(appDir, junction, bootstrap),
+    join(junction, 'resources', 'app.asar', 'dsh', 'node_modules', '@deepseek-ai', 'dsh-desktop-host', 'lib', 'cli.js'),
+  )
+  // 不在应用目录下的路径不映射
+  assert.equal(rebaseUnderJunction(appDir, junction, appDir), null)
+  assert.equal(rebaseUnderJunction(appDir, junction, '/other/app/file.js'), null)
+})
+
+test('asciiDesktopInvocation: 非 Windows 环境不做联接映射', () => {
+  if (process.platform !== 'win32') {
+    assert.equal(asciiDesktopInvocation('/中文/DeepSeek Harness.exe', '/中文/resources/app.asar/lib/cli.js'), null)
+  }
 })
 
 test('hostSpawnMarker: 仅「宿主自身入口起不来」打标', () => {

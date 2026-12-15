@@ -38,6 +38,18 @@ export declare function cancelTask(id: number): boolean;
  * 导出供单测覆盖路径推导。
  */
 export declare function desktopCliBootstrap(entry: string): string | null;
+/** 路径里是否含非 ASCII 字符（如中文安装目录 `D:\新建文件夹`）。 */
+export declare function hasNonAsciiPath(target: string): boolean;
+/** 把落在 appDir 下的目标改写到目录联接 junctionDir 下的同一相对位置；不在其下返回 null。 */
+export declare function rebaseUnderJunction(appDir: string, junctionDir: string, target: string): string | null;
+/**
+ * 桌面端可执行文件/引导脚本路径含非 ASCII 时，映射到纯 ASCII 目录联接下。
+ * 仅 Windows 且确有非 ASCII 字符时生效；不需要或无法创建联接时返回 null。
+ */
+export declare function asciiDesktopInvocation(file: string, bootstrap: string): {
+    file: string;
+    bootstrap: string;
+} | null;
 /**
  * 传给 CLI 的安装目标：锁定版本优先（Hub 自我更新提示的是已过发布冷却期的版本），
  * 其次 npm 的 add/update 都显式 `@latest`；git 源、全局安装、已带版本/tag 的 spec 保持原样。
