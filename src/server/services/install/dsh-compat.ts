@@ -40,6 +40,121 @@ function compareTriple(a: [number, number, number], b: [number, number, number])
   return 0
 }
 
+/**
+ * 版本比较，含 prerelease：三段相等时，带 prerelease 的一方更小（`0.3.0-rc.3` < `0.3.0`），
+ * 两边都带时按 semver 的标识符规则比（数字 < 字母，`0` < `rc`，数字按数值）。
+ *
+ * 这里必须比 prerelease，否则 `<0.3.0` 与 `<0.3.0-0` 会被当成同一个上界 —— 实测里两者
+ * 差别是整个 `0.3.0-rc.*` 系列：`~` 前者全部放行，后者从 `rc.1` 起就拒。
+ */
+export function compareVersion(a: [number, number, number], aPre: string | null, b: [number, number, number], bPre: string | null): number {
+  const triple = compareTriple(a, b)
+  if (triple !== 0) return triple
+  if (aPre === null && bPre === null) return 0
+  if (aPre === null) return 1
+  if (bPre === null) return -1
+  const as = aPre.split('.')
+  const bs = bPre.split('.')
+  for (let i = 0; i < Math.max(as.length, bs.length); i++) {
+    const x = as[i]
+    const y = bs[i]
+    if (x === undefined) return -1
+    if (y === undefined) return 1
+    const xn = /^\d+$/.test(x)
+    const yn = /^\d+$/.test(y)
+    if (xn && yn) {
+      const d = Number(x) - Number(y)
+      if (d !== 0) return d
+      continue
+    }
+    if (xn !== yn) return xn ? -1 : 1
+    if (x !== y) return x < y ? -1 : 1
+  }
+  return 0
+}
+
+/** 解析三段版本与可选 prerelease：`0.3.0-rc.3` → [[0,3,0], 'rc.3']。 */
+function parseVersion(raw: string): { triple: [number, number, number]; pre: string | null } | null {
+  const m = /(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?/.exec(raw)
+  if (m === null) return null
+  return { triple: [Number(m[1]), Number(m[2]), Number(m[3])], pre: m[4] ?? null }
+}
+
+/**
+ * range 里看不见的两种形状：上界与精确版本。
+ *
+ * 现有实现只取第一个三段版本当下限（`>= floor` 就放行），于是「宿主比下限高」被判成
+ * 「版本够高」。可 range 还有另一半：`<X.Y.Z` 的上界、以及 `0.3.0-rc.1` 这种精确版本。
+ * 这两种决定的是另一个方向的失败 —— 宿主太新或不匹配，运行时会拒，而预检静默。
+ */
+interface RangeShape {
+  /** `<X.Y.Z` / `<=X.Y.Z` 的上界 */
+  ceiling: { triple: [number, number, number]; pre: string | null; inclusive: boolean } | null
+  /** 整段就是一个版本、没有运算符 */
+  exact: string | null
+}
+
+function shapeOf(range: string): RangeShape {
+  const ceilingMatch = /<\s*(=?)\s*(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/.exec(range)
+  const parsed = ceilingMatch === null ? null : parseVersion(ceilingMatch[2]!)
+  const trimmed = range.trim()
+  const exact = /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(trimmed) ? trimmed : null
+
+  // `^` / `~` 的上界是隐式的，现有实现只取第一个三段版本当下限，等于把它当成「无上界」。
+  // caret：`^0.2.2` → <0.3.0（0.x 只放行同 minor）；`^1.2.3` → <2.0.0。
+  // tilde：`~0.2.3` → <0.3.0。这条同样会让「宿主比下限高」的插件被判成版本够高。
+  let implicit: { triple: [number, number, number]; pre: string | null; inclusive: boolean } | null = null
+  if (parsed === null) {
+    const caret = /\^\s*(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?/.exec(range)
+    const tilde = /~\s*(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?/.exec(range)
+    // semver 把 `^` / `~` 展开成带 `-0` 的上界：`^0.2.2` → `>=0.2.2 <0.3.0-0`，
+    // `~1.2.3` → `>=1.2.3 <1.3.0-0`，`^0.0.3` → `<0.0.4-0`。那个 `-0` 不是装饰：
+    // 它让 `0.3.0-rc.3` 落在界外，而显式写的 `<0.3.0` 会放行它。两者不能混为一谈。
+    if (caret !== null) {
+      const [major, minor, patch] = [Number(caret[1]), Number(caret[2]), Number(caret[3])]
+      implicit = {
+        triple: major > 0 ? [major + 1, 0, 0] : minor > 0 ? [0, minor + 1, 0] : [0, 0, patch + 1],
+        pre: '0',
+        inclusive: false,
+      }
+    } else if (tilde !== null) {
+      implicit = { triple: [Number(tilde[1]), Number(tilde[2]) + 1, 0], pre: '0', inclusive: false }
+    }
+  }
+
+  return {
+    ceiling: parsed !== null
+      ? { triple: parsed.triple, pre: parsed.pre, inclusive: ceilingMatch![1] === '=' }
+      : implicit,
+    exact,
+  }
+}
+
+/** 宿主是否被 range 的上界或精确版本排除；返回说明片段，没被排除返回 null。 */
+function ceilingVerdict(range: string, current: string): string | null {
+  const currentParsed = parseVersion(current)
+  if (currentParsed === null) return null
+  // 多分支（`a || b`）不做上界判定：宿主可能正好落在另一个分支里，而 `dshFloorOf` 取的是
+  // 各分支 floor 的最大值，两者不是同一个分支。这里宁可回到原来的静默，也不要误报一个
+  // 实际能装的插件 —— 装得上却被挡，比漏一个提示糟得多。
+  if (range.includes('||')) return null
+  const shape = shapeOf(range)
+  if (shape.exact !== null) {
+    const exactParsed = parseVersion(shape.exact)
+    if (exactParsed === null) return null
+    const same = compareVersion(currentParsed.triple, currentParsed.pre, exactParsed.triple, exactParsed.pre) === 0
+    return same ? null : `the declared range names one exact version (${shape.exact}), and this host is not it`
+  }
+  if (shape.ceiling !== null) {
+    const cmp = compareVersion(currentParsed.triple, currentParsed.pre, shape.ceiling.triple, shape.ceiling.pre)
+    const outside = shape.ceiling.inclusive ? cmp > 0 : cmp >= 0
+    if (outside) {
+      return `the declared range has an upper bound (${shape.ceiling.inclusive ? '<=' : '<'} ${(shape.ceiling.triple.join('.') + (shape.ceiling.pre === null ? '' : '-' + shape.ceiling.pre))}) that excludes this host`
+    }
+  }
+  return null
+}
+
 /** 插件声明的最低 DSH 版本：engines.dsh 与 peerDependencies 里 @deepseek-ai/dsh-* 的下限取最大。
  *  返回原始声明文本（如 `^0.2.1-rc.1`）供提示直接展示；没有声明返回 null。 */
 export function dshFloorOf(manifest: unknown): string | null {
@@ -94,6 +209,13 @@ export async function dshTooOldMarker(
   const floor = dshFloorOf(manifest)
   const floorTriple = floor === null ? null : versionTriple(floor)
   if (floor === null || floorTriple === null) return null
+
+  // 先看宿主是否被上界/精确版本排除：这种情况「升级 DSH」帮不上忙，提示必须说清。
+  const ceiling = ceilingVerdict(floor, current)
+  if (ceiling !== null) {
+    return `[dsh-too-old] ${name} requires DSH >= ${floor} (declared in engines / peerDependencies), but this host runs ${current} — ${ceiling}. Upgrading DSH will not help; the plugin has not declared support for this release yet`
+  }
+
   if (compareTriple(currentTriple, floorTriple) >= 0) return null
   return `[dsh-too-old] ${name} requires DSH >= ${floor} (declared in engines / peerDependencies), but this host runs ${current} — upgrade DSH before installing`
 }

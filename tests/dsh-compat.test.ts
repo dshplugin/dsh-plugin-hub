@@ -67,3 +67,53 @@ test('dshTooOldMarker: stays silent when the host satisfies the floor or nothing
   assert.equal(await dshTooOldMarker('dsh-x', { currentVersion: null, fetchImpl: failing }), null)
   assert.equal(await dshTooOldMarker('dsh-x', { currentVersion: '0.2.0', fetchImpl: failing }), null)
 })
+
+// 预检只比下限时，这五种形状全部静默；而运行时在这五种里拒四种。
+// 案例取自目录已发布 index.json 与真实的 `dsh plugin add` 结果（DSH 0.3.0-rc.3）。
+function manifestWith(dsh: string): unknown {
+  return { name: 'x', version: '1.0.0', engines: { dsh } }
+}
+const fetchOf = (dsh: string) => (async () =>
+  ({ ok: true, json: async () => manifestWith(dsh) }) as unknown as Response) as unknown as typeof fetch
+
+test('dshTooOldMarker: an upper bound that excludes the host is reported, not silenced', async () => {
+  // 运行时：0.3.0 不 < 0.3.0 → 0.3.0 正式版上被拒。预检原实现只说「版本够高」。
+  const line = await dshTooOldMarker('x', { currentVersion: '0.3.0', fetchImpl: fetchOf('>=0.2.2-rc.5 <0.3.0') })
+  assert.ok(line?.includes('upper bound'), line ?? 'expected a marker')
+  assert.ok(line?.includes('Upgrading DSH will not help'), line ?? '')
+})
+
+test('dshTooOldMarker: a pre-release host inside the same range stays silent', async () => {
+  // 运行时：0.3.0-rc.3 < 0.3.0 → 装上。这一格必须保持安静，否则预检会挡住能装的插件。
+  assert.equal(await dshTooOldMarker('x', { currentVersion: '0.3.0-rc.3', fetchImpl: fetchOf('>=0.2.2-rc.5 <0.3.0') }), null)
+})
+
+test('dshTooOldMarker: an exact pin that is not the running version is reported', async () => {
+  // 运行时：engines.dsh 写 0.3.0-rc.1，宿主是 rc.3 → 拒绝（精确版本不匹配）。
+  const line = await dshTooOldMarker('x', { currentVersion: '0.3.0-rc.3', fetchImpl: fetchOf('0.3.0-rc.1') })
+  assert.ok(line?.includes('one exact version'), line ?? 'expected a marker')
+})
+
+test('dshTooOldMarker: a `-0` ceiling is stricter, and rejects a pre-release host', async () => {
+  // 反直觉的一格：`<0.3.0-0` 在 0.3.0-rc.1 上就拒（`rc.1` > `0`），不是「更保险」。
+  const line = await dshTooOldMarker('x', { currentVersion: '0.3.0-rc.3', fetchImpl: fetchOf('>=0.2.2-rc.1 <0.3.0-0') })
+  assert.ok(line?.includes('upper bound'), line ?? 'expected a marker')
+})
+
+test('dshTooOldMarker: caret and tilde carry an implicit ceiling', async () => {
+  // `^0.2.2` 只放行 0.2.x；`~0.2.3` 只放行 0.2.x。宿主 0.3.0-rc.3 两者都在界外。
+  const caret = await dshTooOldMarker('x', { currentVersion: '0.3.0-rc.3', fetchImpl: fetchOf('^0.2.2-rc.1') })
+  assert.ok(caret?.includes('upper bound'), caret ?? 'expected a marker')
+  const tilde = await dshTooOldMarker('x', { currentVersion: '0.3.0-rc.3', fetchImpl: fetchOf('~0.2.3') })
+  assert.ok(tilde?.includes('upper bound'), tilde ?? 'expected a marker')
+})
+
+test('dshTooOldMarker: a multi-branch range is left alone (a host may match another branch)', async () => {
+  // `dshFloorOf` 取各分支 floor 的最大值，上界判定看的是另一个分支，两者不同源。
+  // 误报「装不上」比漏一个提示更糟，所以多分支保持原来的静默。
+  const line = await dshTooOldMarker('x', {
+    currentVersion: '0.3.0',
+    fetchImpl: fetchOf('>=0.2.2-rc.1 <0.3.0 || >=0.3.0-0 <0.4.0-0'),
+  })
+  assert.equal(line, null)
+})
