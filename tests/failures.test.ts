@@ -851,6 +851,16 @@ test('classifyFailure: dsh-too-old marker is its own kind, and real errors still
     pkg: 'dsh-better-sidebar',
     floor: '^0.2.1-rc.1',
     current: '0.2.0-rc.2',
+    tooNew: false,
+  })
+  // 宿主高于上界 / 精确版本不匹配：同一个标记，但 tooNew 标出「升级 DSH 帮不上忙」的方向
+  const tooNewMarker = '[dsh-too-old] x requires DSH >= >=0.2.2-rc.5 <0.3.0 (declared in engines / peerDependencies), but this host runs 0.3.0 — the declared range has an upper bound (< 0.3.0) that excludes this host. Upgrading DSH will not help; the plugin has not declared support for this release yet'
+  assert.equal(classifyFailure(tooNewMarker), 'dshTooOld')
+  assert.deepEqual(dshTooOldInfoOf(tooNewMarker), {
+    pkg: 'x',
+    floor: '>=0.2.2-rc.5',
+    current: '0.3.0',
+    tooNew: true,
   })
   assert.equal(dshTooOldInfoOf('nothing here'), null)
 })

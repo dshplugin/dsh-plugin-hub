@@ -597,12 +597,16 @@ export function ErrorModal({ message, repo, action, command, attempts, t, env, o
                   t(host ? 'failRegistryAuthHint' : 'failRegistryAuthHintNoHost', host ? { host } : undefined))
               })()
               : failureKind === 'dshTooOld'
-              // 安装器读插件 npm 元数据得出的结论：插件要求的 DSH 下限高于本机宿主。
-              // 用户升级 DSH 即可解决，不属插件作者、也不属插件中心 —— 不引导提 Issue
+              // 安装器读插件 npm 元数据得出的结论：插件声明的 DSH 兼容范围不含本机宿主。
+              // 宿主太旧 → 升级 DSH 可解；宿主太新 / 精确版本不匹配 → 升级帮不上忙，等插件适配。
+              // 两种都不属插件作者、也不属插件中心 —— 不引导提 Issue
               ? (() => {
                 const info = dshTooOldInfoOf(message)
+                const vars = info
+                  ? { pkg: info.pkg, floor: info.floor, current: info.current }
+                  : { pkg: repo ?? 'plugin', floor: '?', current: '?' }
                 return h('div', { className: styles.failPrepareHint },
-                  t('failDshTooOldHint', info ?? { pkg: repo ?? 'plugin', floor: '?', current: '?' }))
+                  t(info?.tooNew ? 'failDshTooNewHint' : 'failDshTooOldHint', vars))
               })()
               : failureKind === 'localEnv'
               // 未命中具体成因、但特征指向本机环境：给通用自查清单 + 直达系统诊断，不推给作者，

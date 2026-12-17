@@ -3,9 +3,10 @@
  * Website: https://dsh-plugin.org
  * GitHub: https://github.com/dshplugin/dsh-plugin-hub
  *
- * 「插件要求的 DSH 版本高于当前宿主」判定：安装失败后读一次 npm 元数据，取
+ * 插件声明的 DSH 兼容范围不含当前宿主时的判定：安装失败后读一次 npm 元数据，取
  * peerDependencies（@deepseek-ai/dsh-*）与 engines.dsh 声明的最低版本里最高的那个，
- * 与宿主版本比较；宿主更低就产出 [dsh-too-old] 标记 —— 前端据此提示「先升级 DSH」，
+ * 与宿主版本比较；宿主低于下限，或高于上界 / 不匹配精确版本，都产出 [dsh-too-old] 标记，
+ * 由前端给出对应方向的提示（太旧 → 升级 DSH；太新 / 不匹配 → 等插件适配），
  * 不再把这类失败归成「未分类」丢给用户或插件作者。
  *
  * 只在失败路径调用：peer 不满足本身通常只是警告，成功安装时不该出现这个提示；
@@ -179,7 +180,7 @@ export function dshFloorOf(manifest: unknown): string | null {
 }
 
 /**
- * 产出「插件要求更高的 DSH」标记行；没有声明、读不到元数据、宿主版本未知或已满足时返回 null。
+ * 产出「插件与当前 DSH 版本不兼容」标记行；没有声明、读不到元数据、宿主版本未知或范围内时返回 null。
  * 用版本级 manifest（`/<pkg>/latest`）：packument 的精简形态不带 peerDependencies。
  */
 export async function dshTooOldMarker(

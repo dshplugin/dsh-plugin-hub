@@ -462,10 +462,13 @@ export function NotificationsModal({ records, tasks, pendingRestarts, t, env, on
                         t(host ? 'failRegistryAuthHint' : 'failRegistryAuthHintNoHost', host ? { host } : undefined))
                     }
                     if (kind === 'dshTooOld') {
-                      // 插件要求的 DSH 下限高于本机宿主：升级 DSH 即可，不属作者、也不属插件中心
+                      // 插件声明的 DSH 兼容范围不含本机宿主：太旧给升级指引，太新 / 精确版本不匹配等插件适配
                       const info = dshTooOldInfoOf(r.message)
+                      const vars = info
+                        ? { pkg: info.pkg, floor: info.floor, current: info.current }
+                        : { pkg: shownRepo || r.repo || 'plugin', floor: '?', current: '?' }
                       return h('div', { className: styles.failPrepareHint },
-                        t('failDshTooOldHint', info ?? { pkg: shownRepo || r.repo || 'plugin', floor: '?', current: '?' }))
+                        t(info?.tooNew ? 'failDshTooNewHint' : 'failDshTooOldHint', vars))
                     }
                     if (kind === 'localEnv') {
                       // 未命中具体成因、但特征指向本机环境：给通用自查清单 + 系统诊断，默认不推给我们，

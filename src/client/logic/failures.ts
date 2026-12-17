@@ -364,7 +364,8 @@ export function classifyFailure(message: string): FailureKind {
   // 宿主自身入口起不来（服务端 [host-spawn] 标记）：环境问题，给提示、不引导提 Issue。
   // 不匹配 `spawn … ENOENT` 文本 —— 那个形态任何 spawn（curl/git/taskkill…）都会产出
   if (/\[host-spawn\]/i.test(message)) return 'hostCliSpawn'
-  // 安装器读插件 npm 元数据得出的客观结论：插件声明的 DSH 下限高于本机宿主。
+  // 安装器读插件 npm 元数据得出的客观结论：插件声明的 DSH 兼容范围不含本机宿主
+  // （宿主低于下限，或高于上界 / 不匹配精确版本）。
   // 放在所有具体成因之后 —— 日志里有真实报错时仍以真实报错为准；但在「未分类」之前，
   // 否则这类本来能说清的失败又会变成未知。
   if (/\[dsh-too-old\]/i.test(message)) return 'dshTooOld'
@@ -558,10 +559,11 @@ export function desktopCliFallbackOf(message: string): boolean {
   return /\[desktop-cli-fallback\]/i.test(message)
 }
 
-/** `[dsh-too-old]` 标记里的三方信息（包名 / 插件要求的 DSH 下限 / 当前宿主版本）；取不到返回 null。 */
-export function dshTooOldInfoOf(message: string): { pkg: string; floor: string; current: string } | null {
+/** `[dsh-too-old]` 标记里的三方信息（包名 / 插件要求的 DSH 下限 / 当前宿主版本）；取不到返回 null。
+ *  tooNew 为 true 表示宿主高于上界或不匹配精确版本（升级 DSH 帮不上忙，需等插件适配）。 */
+export function dshTooOldInfoOf(message: string): { pkg: string; floor: string; current: string; tooNew: boolean } | null {
   const m = /\[dsh-too-old\]\s*(\S+)\s+requires DSH >= (\S+).*?runs (\S+)/i.exec(message)
-  return m === null ? null : { pkg: m[1]!, floor: m[2]!, current: m[3]! }
+  return m === null ? null : { pkg: m[1]!, floor: m[2]!, current: m[3]!, tooNew: /upgrading DSH will not help/i.test(message) }
 }
 
 /**
