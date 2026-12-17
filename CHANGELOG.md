@@ -4,6 +4,32 @@ All notable changes to **dsh-plugin** are documented here. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.0] - 2026-12-17
+
+### Fixed
+- The pre-install compatibility check now evaluates the whole DSH version
+  range declared by a plugin: upper bounds (for example `<0.3.0`), exact
+  version pins, and the implicit ceilings of `^` / `~` ranges (including
+  prerelease `-0`) are honored. Installing on a host that falls outside the
+  declared range is now reported as a version compatibility mismatch instead
+  of a generic unclassified failure.
+- The failure dialog now explains the direction of the mismatch: hosts older
+  than the plugin requires still get the upgrade-DSH guidance, while hosts
+  newer than the plugin supports (or not matching an exact pinned version)
+  are told that upgrading DSH will not help and a plugin update is needed.
+
+## [2.5.0] - 2026-12-17
+
+### Fixed
+- The pre-install compatibility check now also honors upper bounds and exact
+  `engines.dsh` versions (including `^` / `~` ranges and prerelease `-0` ceilings),
+  so plugins rejected because the host is too new (or does not match a pinned
+  version) are reported as a compatibility issue instead of being treated as
+  "version high enough".
+- Failure dialogs now distinguish both directions: an older host is told to
+  upgrade DSH, while a newer host or exact-version mismatch is told that
+  upgrading DSH will not help and to wait for a plugin release that supports it.
+
 ## [2.4.5] - 2026-12-15
 
 ### Fixed
