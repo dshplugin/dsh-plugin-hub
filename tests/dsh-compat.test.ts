@@ -46,6 +46,45 @@ test('dshTooOldMarker: older host than the declared floor produces the marker', 
   assert.ok(line?.includes('0.2.0-rc.2'), line ?? '')
 })
 
+test('dshTooOldMarker: 下限与宿主三段相同时，prerelease 决定谁更大', async () => {
+  // 作者用 `>=0.3.0-rc.3` 声明、宿主跑 rc.1：运行时 semver 会拒，预检也必须报。
+  const older = await dshTooOldMarker('dsh-x', {
+    currentVersion: '0.3.0-rc.1',
+    fetchImpl: manifestResponse({ engines: { dsh: '>=0.3.0-rc.3' } }),
+  })
+  assert.ok(older?.includes('0.3.0-rc.1'), older ?? '')
+
+  // `>=0.3.0` 在 `0.3.0-rc.4` 上也不满足：正式版还没发，rc 不是「0.3.0 及以上」。
+  const premature = await dshTooOldMarker('dsh-x', {
+    currentVersion: '0.3.0-rc.4',
+    fetchImpl: manifestResponse({ engines: { dsh: '>=0.3.0' } }),
+  })
+  assert.ok(premature?.includes('0.3.0-rc.4'), premature ?? '')
+
+  // 反方向不能误报：下限的 prerelease 更小、或两段相等，都应静默。
+  assert.equal(
+    await dshTooOldMarker('dsh-x', {
+      currentVersion: '0.3.0-rc.4',
+      fetchImpl: manifestResponse({ engines: { dsh: '>=0.3.0-rc.1' } }),
+    }),
+    null,
+  )
+  assert.equal(
+    await dshTooOldMarker('dsh-x', {
+      currentVersion: '0.3.0-rc.4',
+      fetchImpl: manifestResponse({ engines: { dsh: '>=0.3.0-0' } }),
+    }),
+    null,
+  )
+  assert.equal(
+    await dshTooOldMarker('dsh-x', {
+      currentVersion: '0.3.0',
+      fetchImpl: manifestResponse({ engines: { dsh: '>=0.3.0-rc.9' } }),
+    }),
+    null,
+  )
+})
+
 test('dshTooOldMarker: stays silent when the host satisfies the floor or nothing is declared', async () => {
   assert.equal(
     await dshTooOldMarker('dsh-better-sidebar', {

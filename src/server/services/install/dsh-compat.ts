@@ -191,8 +191,8 @@ export async function dshTooOldMarker(
   if (name === null) return null
   const current = opts.currentVersion ?? hostDshVersion()
   if (current === null) return null
-  const currentTriple = versionTriple(current)
-  if (currentTriple === null) return null
+  const currentParsed = parseVersion(current)
+  if (currentParsed === null) return null
   const base = (opts.registry ?? 'https://registry.npmjs.org').replace(/\/+$/, '')
   // scope 包的路径要编码：`@scope/name` → `%40scope%2Fname`
   const url = `${base}/${name.replace('@', '%40').replace('/', '%2F')}/latest`
@@ -208,8 +208,8 @@ export async function dshTooOldMarker(
     return null
   }
   const floor = dshFloorOf(manifest)
-  const floorTriple = floor === null ? null : versionTriple(floor)
-  if (floor === null || floorTriple === null) return null
+  const floorParsed = floor === null ? null : parseVersion(floor)
+  if (floor === null || floorParsed === null) return null
 
   // 先看宿主是否被上界/精确版本排除：这种情况「升级 DSH」帮不上忙，提示必须说清。
   const ceiling = ceilingVerdict(floor, current)
@@ -217,6 +217,10 @@ export async function dshTooOldMarker(
     return `[dsh-too-old] ${name} requires DSH >= ${floor} (declared in engines / peerDependencies), but this host runs ${current} — ${ceiling}. Upgrading DSH will not help; the plugin has not declared support for this release yet`
   }
 
-  if (compareTriple(currentTriple, floorTriple) >= 0) return null
+  // 下限比较必须带 prerelease。只看三段时，宿主与下限「三段相同」就一律放行，于是
+  // `>=0.3.0-rc.3` 在宿主 `0.3.0-rc.1` 上静默、`>=0.3.0` 在宿主 `0.3.0-rc.4` 上也静默
+  // —— 而运行时 semver 两种情况都拒（prerelease 序在前，且默认不放行 rc）。0.3.0 的
+  // 五个 rc 正是当前生态里最常见的声明形态，这两种形态因此都拿不到解释。
+  if (compareVersion(currentParsed.triple, currentParsed.pre, floorParsed.triple, floorParsed.pre) >= 0) return null
   return `[dsh-too-old] ${name} requires DSH >= ${floor} (declared in engines / peerDependencies), but this host runs ${current} — upgrade DSH before installing`
 }
