@@ -224,3 +224,9 @@ test('dshFloorOf: 通配写法参与「取最高下限」的比较', () => {
   // 与普通写法混排时按展开后的三段比大小：0.3.0 > 0.2.x
   assert.equal(dshFloorOf({ engines: { dsh: '0.2.x' }, peerDependencies: { '@deepseek-ai/dsh-llm': '>=0.3.0' } }), '>=0.3.0')
 })
+
+test('dshTooOldMarker: 全部为通配符的多分支也要检查', async () => {
+  const fetchImpl = fetchOf('0.2.x || 1.*')
+  assert.equal(await dshTooOldMarker('x', { currentVersion: '1.3.0', fetchImpl }), null)
+  assert.ok(await dshTooOldMarker('x', { currentVersion: '2.0.0', fetchImpl }))
+})
