@@ -108,6 +108,25 @@ test('dshTooOldMarker: caret and tilde carry an implicit ceiling', async () => {
   assert.ok(tilde?.includes('upper bound'), tilde ?? 'expected a marker')
 })
 
+test('dshTooOldMarker: reports a multi-branch range only when every branch excludes the host', async () => {
+  // `||` 是析取：宿主要被排除，必须每个分支都排除它。早先这里整段跳过，
+  // 于是 `>=0.2.0 <0.3.0 || >=0.3.0-0 <0.4.0-0` 在 0.4.0 上被报成兼容。
+  const line = await dshTooOldMarker('x', {
+    currentVersion: '0.4.0',
+    fetchImpl: fetchOf('>=0.2.0 <0.3.0 || >=0.3.0-0 <0.4.0-0'),
+  })
+  assert.ok(line?.includes('upper bound'), line ?? 'expected a marker')
+})
+
+test('dshTooOldMarker: a multi-branch range with one accepting branch stays silent', async () => {
+  // 同一个 host 落在第二个分支里 —— 装得上就不该提示。
+  const line = await dshTooOldMarker('x', {
+    currentVersion: '0.3.0',
+    fetchImpl: fetchOf('>=0.2.0 <0.3.0 || >=0.3.0-0 <0.4.0-0'),
+  })
+  assert.equal(line, null)
+})
+
 test('dshTooOldMarker: a multi-branch range is left alone (a host may match another branch)', async () => {
   // `dshFloorOf` 取各分支 floor 的最大值，上界判定看的是另一个分支，两者不同源。
   // 误报「装不上」比漏一个提示更糟，所以多分支保持原来的静默。

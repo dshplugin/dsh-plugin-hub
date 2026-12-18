@@ -131,14 +131,43 @@ function shapeOf(range: string): RangeShape {
   }
 }
 
+/**
+ * 单个分支（不含 `||`）是否排除当前宿主；`null` = 不排除或判不出来。
+ *
+ * 上下界都要看：下限用 `dshFloorOf` 拿到的那段原始声明（它保留 prerelease，
+ * 所以 `>=0.3.0-rc.3` 与 `>=0.3.0` 不会混为一谈），上界与精确版本走 `shapeOf`。
+ */
+function branchVerdict(branch: string, current: string): string | null {
+  const currentParsed = parseVersion(current)
+  if (currentParsed === null) return null
+  const floor = dshFloorOf({ engines: { dsh: branch } })
+  if (floor !== null) {
+    const floorParsed = parseVersion(floor)
+    if (floorParsed === null) return null
+    // `>` 与 `>=` 在这里不区分：按 `>=` 判只会更宽松，不会多报。
+    if (compareVersion(currentParsed.triple, currentParsed.pre, floorParsed.triple, floorParsed.pre) < 0) {
+      return `the declared range starts at ${floor}, above this host`
+    }
+  }
+  return ceilingVerdict(branch, current)
+}
+
 /** 宿主是否被 range 的上界或精确版本排除；返回说明片段，没被排除返回 null。 */
 function ceilingVerdict(range: string, current: string): string | null {
   const currentParsed = parseVersion(current)
   if (currentParsed === null) return null
-  // 多分支（`a || b`）不做上界判定：宿主可能正好落在另一个分支里，而 `dshFloorOf` 取的是
-  // 各分支 floor 的最大值，两者不是同一个分支。这里宁可回到原来的静默，也不要误报一个
-  // 实际能装的插件 —— 装得上却被挡，比漏一个提示糟得多。
-  if (range.includes('||')) return null
+  // 多分支（`a || b`）：`||` 是析取，宿主要被排除必须**每一个**分支都排除它。
+  // 早先这里整段跳过，理由是 `dshFloorOf` 取的是各分支 floor 的最大值、和上界不同源；
+  // 但那样 `>=0.2.0 <0.3.0 || >=0.3.0-0 <0.4.0-0` 在 0.4.0 上会被判成兼容。
+  // 现在逐个分支判，只要有一个分支同时满足下限与上界就保持静默；有分支判不出来也保持静默。
+  if (range.includes('||')) {
+    const branches = range.split('||').map(branch => branch.trim()).filter(branch => branch !== '')
+    if (branches.length === 0) return null
+    const verdicts = branches.map(branch => branchVerdict(branch, current))
+    // 有一个分支接受，或有一个分支无从判断 → 不报（装得上却被挡，比漏一个提示糟得多）
+    if (verdicts.some(verdict => verdict === null)) return null
+    return verdicts[0] ?? null
+  }
   const shape = shapeOf(range)
   if (shape.exact !== null) {
     const exactParsed = parseVersion(shape.exact)
