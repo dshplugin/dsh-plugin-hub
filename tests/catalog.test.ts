@@ -14,6 +14,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { installCommandOf, repoFromInstallTarget } from '../src/client/logic/install-command.ts'
 import { normalize } from '../src/client/logic/normalize.ts'
+import { pickCatalogBody } from '../src/server/http/catalog.ts'
 import { pluginIssueUrl } from '../src/client/logic/urls.ts'
 
 test('normalize: parses the vr short key into version', () => {
@@ -84,4 +85,26 @@ test('repoFromInstallTarget: keeps catalog identity across Git target formats', 
   ]) {
     assert.equal(repoFromInstallTarget(value), 'ganyuanran/aegis')
   }
+})
+
+test('pickCatalogBody: 实时正文是合法目录时直接用它，并允许覆盖缓存', () => {
+  const chosen = pickCatalogBody('{"plugins":[]}', '{"plugins":[1]}')
+  assert.deepEqual(chosen, { payload: { plugins: [] }, fromLive: true })
+})
+
+test('pickCatalogBody: 拉回来 200 但正文不是 JSON 时退回旧缓存，而不是整页报错', () => {
+  // 代理注入的错误页 / 被截断的响应：这两份都曾经让市场直接打不开
+  for (const broken of ['<html>502 Bad Gateway</html>', '{"plugins":[', '']) {
+    const chosen = pickCatalogBody(broken, '{"plugins":[{"s":"kept"}]}')
+    assert.deepEqual(chosen, { payload: { plugins: [{ s: 'kept' }] }, fromLive: false }, broken)
+  }
+})
+
+test('pickCatalogBody: 拉取失败时退回旧缓存', () => {
+  assert.deepEqual(pickCatalogBody(null, '{"plugins":[]}'), { payload: { plugins: [] }, fromLive: false })
+})
+
+test('pickCatalogBody: 两份都不可用时返回 null（调用方据此回 502 并区分两种失败）', () => {
+  assert.equal(pickCatalogBody(null, null), null)
+  assert.equal(pickCatalogBody('<html>oops</html>', 'not json either'), null)
 })
