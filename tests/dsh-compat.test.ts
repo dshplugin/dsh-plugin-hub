@@ -146,3 +146,48 @@ test('dshTooOldMarker: a multi-branch range is left alone (a host may match anot
   })
   assert.equal(line, null)
 })
+
+test('dshTooOldMarker: 只有上界的声明不当下限 —— 宿主在范围内时必须静默', async () => {
+  // `<0.2.4` 的第一个三段版本是**上界**，早先被当成下限，宿主 0.2.2-rc.5（本来就在
+  // 范围内）被判成「低于下限、请升级 DSH」：结论方向反了，升级只会让它更远。
+  assert.equal(await dshTooOldMarker('x', { currentVersion: '0.2.2-rc.5', fetchImpl: fetchOf('<0.2.4') }), null)
+  // 超出上界时仍要报，且报的是上界（升级无解），不是下限。
+  const over = await dshTooOldMarker('x', { currentVersion: '0.3.0-rc.4', fetchImpl: fetchOf('<0.2.4') })
+  assert.ok(over?.includes('upper bound'), over ?? '')
+})
+
+test('dshTooOldMarker: 两段式上界按 npm 的 -0 展开，与三段式不同', async () => {
+  // semver：`<0.3` → `<0.3.0-0`（0.3 线连 prerelease 一起排除）；`<0.3.0` 则放行 rc。
+  const partial = await dshTooOldMarker('x', { currentVersion: '0.3.0-rc.4', fetchImpl: fetchOf('>=0.2.2-rc.3 <0.3') })
+  assert.ok(partial?.includes('upper bound'), partial ?? 'expected a marker for <0.3')
+  assert.equal(await dshTooOldMarker('x', { currentVersion: '0.3.0-rc.4', fetchImpl: fetchOf('>=0.2.2-rc.3 <0.3.0') }), null)
+})
+
+test('dshTooOldMarker: 带 `=` 前缀的精确版本要认，否则那一支被当成接受', async () => {
+  const line = await dshTooOldMarker('x', {
+    currentVersion: '0.3.0-rc.4',
+    fetchImpl: fetchOf('=0.1.7-rc.1 || =0.2.1-rc.2'),
+  })
+  assert.ok(line?.includes('one exact version'), line ?? 'expected a marker')
+})
+
+test('dshTooOldMarker: 严格 `>` 与 `>=` 只在「正好等于」这一格不同', async () => {
+  assert.ok((await dshTooOldMarker('x', { currentVersion: '0.2.2', fetchImpl: fetchOf('>0.2.2') }))?.includes('starts at'))
+  assert.equal(await dshTooOldMarker('x', { currentVersion: '0.2.2', fetchImpl: fetchOf('>=0.2.2') }), null)
+})
+
+test('dshTooOldMarker: 多分支里下限也要逐分支判 —— 靠后分支接受时不能报', async () => {
+  // 早先只有上界逐分支判，下限仍取「第一个三段版本」，于是这一格被报成
+  // 「requires DSH >= 0.3.0-rc.1」，而第二支恰好精确匹配宿主。
+  assert.equal(
+    await dshTooOldMarker('x', { currentVersion: '0.2.2-rc.5', fetchImpl: fetchOf('0.3.0-rc.1 || 0.2.2-rc.5') }),
+    null,
+  )
+})
+
+test('dshTooOldMarker: 下限与宿主三段相同时，prerelease 决定谁更大', async () => {
+  assert.ok((await dshTooOldMarker('x', { currentVersion: '0.3.0-rc.1', fetchImpl: fetchOf('>=0.3.0-rc.3') }))?.includes('starts at'))
+  assert.ok((await dshTooOldMarker('x', { currentVersion: '0.3.0-rc.4', fetchImpl: fetchOf('>=0.3.0') }))?.includes('starts at'))
+  assert.equal(await dshTooOldMarker('x', { currentVersion: '0.3.0-rc.4', fetchImpl: fetchOf('>=0.3.0-rc.1') }), null)
+  assert.equal(await dshTooOldMarker('x', { currentVersion: '0.3.0', fetchImpl: fetchOf('>=0.3.0-rc.9') }), null)
+})
