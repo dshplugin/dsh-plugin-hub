@@ -19,6 +19,18 @@ export function executedCommandOf(command?: string, attempts?: string[]): string
 }
 
 /**
+ * 服务端记录的执行轨迹：给了数组就用它，没给就沿用上一次的值。
+ *
+ * 绝不能兜成 `[]`。`[]` 的含义是「记录了、但一条都没执行」，与「响应里没有这个
+ * 字段」在提 Issue 时是两回事：前者不能说执行过什么，后者应回退到展示命令。
+ * 兜成 `[]` 会让 `executedCommandOf` 的回退失效，上报正文只能写
+ * 「unknown (no executed command recorded)」，而这条命令其实是知道的。
+ */
+export function attemptsOf(value: unknown, previous?: string[]): string[] | undefined {
+  return Array.isArray(value) ? value as string[] : previous
+}
+
+/**
  * 目录条目的安装目标（用户无感知）：目录条目必带 npm 包名，直接用该包名安装
  * （走 npm registry tarball）。
  * 返回值即传给后端 /install 的安装目标（npm 包名）。

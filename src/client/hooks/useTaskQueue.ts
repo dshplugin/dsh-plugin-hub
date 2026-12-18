@@ -10,7 +10,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import type { HubPlugin, InstallChannel, LocaleId, Translate } from '../types.ts'
-import { executedCommandOf, installCommandOf, installTargetOf, repoFromInstallTarget } from '../logic/install-command.ts'
+import { attemptsOf, executedCommandOf, installCommandOf, installTargetOf, repoFromInstallTarget } from '../logic/install-command.ts'
 import type { InstalledItem } from '../logic/installed.ts'
 
 /** 安装/卸载请求超时（ms）：服务端入队前要做目录包校验与网络探测（各自有超时，合计可达十几秒），
@@ -351,7 +351,7 @@ export function useTaskQueue(opts: TaskQueueOptions) {
                 status: a.status === 'running' ? 'running' : 'pending',
                 progress: typeof a.progress === 'number' ? a.progress : prevTask?.progress ?? 0,
                 lines: Array.isArray(a.lines) ? (a.lines as string[]) : (prevTask?.lines ?? []),
-                attempts: Array.isArray(a.attempts) ? (a.attempts as string[]) : (prevTask?.attempts ?? []),
+                attempts: attemptsOf(a.attempts, prevTask?.attempts),
                 needsRestart: typeof a.needsRestart === 'boolean' ? a.needsRestart : (prevTask?.needsRestart ?? true),
                 bundleDeselected: a.bundleDeselected === true || prevTask?.bundleDeselected === true,
                 // 入口渠道：本地乐观入队已带；服务端 /active 也带回（刷新恢复用），服务端优先。
@@ -421,7 +421,7 @@ export function useTaskQueue(opts: TaskQueueOptions) {
               status: a.status === 'running' ? 'running' : 'pending',
               progress: typeof a.progress === 'number' ? a.progress : 0,
               lines: Array.isArray(a.lines) ? (a.lines as string[]) : [],
-              attempts: Array.isArray((a as { attempts?: unknown }).attempts) ? ((a as { attempts: string[] }).attempts) : [],
+              attempts: attemptsOf((a as { attempts?: unknown }).attempts),
               needsRestart: typeof (a as { needsRestart?: unknown }).needsRestart === 'boolean' ? (a as { needsRestart: boolean }).needsRestart : true,
               // 服务端登记的入口渠道：自定义安装刷新后也能精准溯源（目录安装无此字段）。
               // 旧服务端可能回传已废弃的 'git'/'dsh' 渠道，忽略即可。
@@ -483,8 +483,9 @@ export function useTaskQueue(opts: TaskQueueOptions) {
       command: input.command,
       channel: input.channel,
       action: input.update ? 'update' : 'add',
-      // 服务端登记后 /active 会带回真实执行过的命令，先占位空列表
-      attempts: [], needsRestart: true,
+      // 服务端登记后 /active 会带回真实执行过的命令。这里不写 `[]`：入队到服务端
+      // 记录之前就失败时，`[]` 会把「没有记录」说成「记录为空」，上报正文只好写 unknown
+      attempts: undefined, needsRestart: true,
     }])
     setSubmitting(true)
     const controller = new AbortController()
