@@ -118,6 +118,16 @@ test('dshTooOldMarker: reports a multi-branch range only when every branch exclu
   assert.ok(line?.includes('upper bound'), line ?? 'expected a marker')
 })
 
+test('dshTooOldMarker: a branch that cannot be read keeps the whole range silent', async () => {
+  // 逐分支判定要求「每个分支都排除」才报。分支里出现解析不出的版本时，
+  // 那一段既不能算接受也不能算排除 —— 按「判不出来就不报」处理，与上一版一致。
+  const line = await dshTooOldMarker('x', {
+    currentVersion: '0.4.0',
+    fetchImpl: fetchOf('>=0.2.0 <0.3.0 || not-a-version-spec'),
+  })
+  assert.equal(line, null)
+})
+
 test('dshTooOldMarker: a multi-branch range with one accepting branch stays silent', async () => {
   // 同一个 host 落在第二个分支里 —— 装得上就不该提示。
   const line = await dshTooOldMarker('x', {
