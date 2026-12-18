@@ -191,3 +191,16 @@ test('dshTooOldMarker: 下限与宿主三段相同时，prerelease 决定谁更�
   assert.equal(await dshTooOldMarker('x', { currentVersion: '0.3.0-rc.4', fetchImpl: fetchOf('>=0.3.0-rc.1') }), null)
   assert.equal(await dshTooOldMarker('x', { currentVersion: '0.3.0', fetchImpl: fetchOf('>=0.3.0-rc.9') }), null)
 })
+
+test('dshTooOldMarker: 比较符后空格和连字符区间不能让上界变成下限', async () => {
+  for (const range of ['>=0.2.0 < 0.3.0', '0.2.0 - 0.3.0']) {
+    assert.equal(await dshTooOldMarker('x', { currentVersion: '0.2.2', fetchImpl: fetchOf(range) }), null)
+  }
+})
+
+test('dshTooOldMarker: 空分支放行，落在两段之间时升级可解', async () => {
+  const currentVersion = '0.3.0'
+  assert.equal(await dshTooOldMarker('x', { currentVersion, fetchImpl: fetchOf('<0.2.0 ||') }), null)
+  const line = await dshTooOldMarker('x', { currentVersion, fetchImpl: fetchOf('<0.2.0 || >=0.4.0') })
+  assert.ok(line?.includes('upgrade DSH before installing'))
+})
