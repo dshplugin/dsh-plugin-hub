@@ -143,6 +143,19 @@ function isRepoLike(value: string): boolean {
  * 反查到才返回，查不到返回 null —— 调用方据此不显示「一键提 Issue」按钮，避免把 Issue
  * 提到错误的地址（别人发的 npm 包名不是 GitHub 仓库，直接拼 github.com/<包名> 是打不开的）。
  */
+/**
+ * 安装目标 → npm 包名（去掉版本段）：`@scope/pkg@1.2.3` → `@scope/pkg`，`@scope/pkg` 原样。
+ *
+ * 只有「包名之后」的 `@` 才是版本分隔符。早先用 `/@[^@]*$/` 整段替换，`@scope/pkg`
+ * 这种只有开头一个 `@` 的裸 scoped 名会被删空，于是已安装表与目录都匹配不上 ——
+ * 失败弹窗因此不显示「一键提 Issue」，而这正是最需要上报入口的地方。
+ */
+export function packageNameOf(target: string): string {
+  const trimmed = target.trim()
+  const at = trimmed.lastIndexOf('@')
+  return (at > 0 ? trimmed.slice(0, at) : trimmed).toLowerCase()
+}
+
 export function issueRepoOf(
   target: string,
   installedItems: InstalledItem[],
@@ -152,7 +165,7 @@ export function issueRepoOf(
   if (!input) return null
   const parsed = repoFromInstallTarget(input)
   if (isRepoLike(parsed)) return parsed
-  const pkg = parsed.replace(/@[^@]*$/, '').toLowerCase()
+  const pkg = packageNameOf(parsed)
   // 已安装表：包名命中的条目（目录收录条目直接带仓库身份；自定义安装按 github: spec 解析）
   for (const item of installedItems) {
     if (item.name.toLowerCase() !== pkg) continue

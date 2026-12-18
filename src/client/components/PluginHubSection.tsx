@@ -36,7 +36,7 @@ import { SettingsView } from './views/SettingsView.tsx'
 import type { SettingsSection } from './views/SettingsView.tsx'
 import { CloseIcon, ConfirmIcon } from './ui/icons.tsx'
 import type { InstalledItem } from '../logic/installed.ts'
-import { issueRepoOf, pluginOfItem } from '../logic/installed.ts'
+import { issueRepoOf, packageNameOf, pluginOfItem } from '../logic/installed.ts'
 
 export function PluginHubSection({ t: _hostT, locale }: SectionProps) {
   const { lang, langKey, langPath, t, toggleLang } = useLanguage(locale)
@@ -317,7 +317,7 @@ export function PluginHubSection({ t: _hostT, locale }: SectionProps) {
     // npm 包名（可带 @version）：剥掉版本号后同时查已安装列表与原始依赖表。
     // Hub 自身（file:/link: 安装）被 installedItems 刻意排除（防误卸载），列表里查不到，
     // 但依赖表真实存在——补齐后「命令窗口重装 hub 自身」也能转「更新」语义，不再撞 already installed
-    const pkg = repo.replace(/@[^@]*$/, '').toLowerCase()
+    const pkg = packageNameOf(repo)
     return catalog.installedItems.some((i) => i.name.toLowerCase() === pkg) ||
       Object.keys(catalog.installed).some((k) => k.toLowerCase() === pkg)
   }
