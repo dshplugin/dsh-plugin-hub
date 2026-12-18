@@ -204,3 +204,23 @@ test('dshTooOldMarker: 空分支放行，落在两段之间时升级可解', asy
   const line = await dshTooOldMarker('x', { currentVersion, fetchImpl: fetchOf('<0.2.0 || >=0.4.0') })
   assert.ok(line?.includes('upgrade DSH before installing'))
 })
+
+test('dshTooOldMarker: 通配写法按 npm 展开 —— 0.2.x 放行 0.2.0 的 prerelease、排除整个 0.3 线', async () => {
+  // semver：`0.2.x` → `>=0.2.0-0 <0.3.0-0`。不展开时它既没有下限也没有上界，判定永远静默。
+  const over = await dshTooOldMarker('x', { currentVersion: '0.3.0-rc.4', fetchImpl: fetchOf('0.2.x') })
+  assert.ok(over?.includes('upper bound'), over ?? 'expected a marker for 0.2.x')
+  const overStar = await dshTooOldMarker('x', { currentVersion: '0.3.0-rc.4', fetchImpl: fetchOf('0.2.*') })
+  assert.ok(overStar?.includes('upper bound'), overStar ?? '')
+  // 范围内（含 0.2.0 的 prerelease）保持静默
+  assert.equal(await dshTooOldMarker('x', { currentVersion: '0.2.5', fetchImpl: fetchOf('0.2.x') }), null)
+  assert.equal(await dshTooOldMarker('x', { currentVersion: '0.2.0-rc.1', fetchImpl: fetchOf('0.2.x') }), null)
+  // 下限也要按展开值判：1.x 在 0.9.0 之上
+  const low = await dshTooOldMarker('x', { currentVersion: '0.9.0', fetchImpl: fetchOf('1.x') })
+  assert.ok(low?.includes('starts at'), low ?? 'expected a floor marker for 1.x')
+})
+
+test('dshFloorOf: 通配写法参与「取最高下限」的比较', () => {
+  assert.equal(dshFloorOf({ engines: { dsh: '0.2.x' } }), '0.2.x')
+  // 与普通写法混排时按展开后的三段比大小：0.3.0 > 0.2.x
+  assert.equal(dshFloorOf({ engines: { dsh: '0.2.x' }, peerDependencies: { '@deepseek-ai/dsh-llm': '>=0.3.0' } }), '>=0.3.0')
+})
