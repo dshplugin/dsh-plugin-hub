@@ -7,7 +7,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { HubPlugin } from '../src/client/types.ts'
-import { pluginDetailUrl, pluginSiteUrl } from '../src/client/logic/urls.ts'
+import { hubIssueUrl, pluginDetailUrl, pluginSiteUrl } from '../src/client/logic/urls.ts'
 
 test('pluginSiteUrl: 混合大小写的 repo 归一为小写', () => {
   assert.equal(
@@ -25,4 +25,17 @@ test('pluginDetailUrl: ownerSlug 缺省时按小写 owner 推导', () => {
     pluginDetailUrl(plugin, 'zh/'),
     'https://dsh-plugin.org/zh/plugins/huaguoxingkong/dsh-prompt-rewriter?ref=hub'
   )
+})
+
+test('hubIssueUrl: #1192 桌面引导缺失且静默退出时保留回退线索', () => {
+  const marker = '[desktop-cli-fallback] running inside Electron but no desktop CLI bootstrap was found'
+  const silent = '[exit 1] (no output captured)\n[no-output] the dsh CLI exited with code 1'
+  const report = (log: string) => new URL(hubIssueUrl('dshplugin/dsh-plugin-hub', log)).searchParams
+  const params = report(`${marker}\n${silent}`)
+  for (const key of ['title', 'body']) {
+    assert.match(params.get(key)!, /desktop CLI bootstrap not found/)
+    assert.doesNotMatch(params.get(key)!, /cause unclassified/)
+  }
+  assert.match(report(silent).get('title')!, /cause unclassified/)
+  assert.match(report(`${marker}\nerror: profile "desktop" is managed exclusively by the Electron application`).get('title')!, /managed only/)
 })

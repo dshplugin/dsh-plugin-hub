@@ -8,7 +8,7 @@
  */
 import type { EnvInfo, HubPlugin, LocaleId } from '../types.ts'
 import { GITHUB_URL, HUB_REPO, PLUGIN_VERSION, SITE_URL } from './constants.ts'
-import { MAX_CORE_CHARS, actionWordEn, actionWordZh, classifyFailure, coreErrorCode, pnpmPolicyHintOf, summarizeError } from './failures.ts'
+import { MAX_CORE_CHARS, actionWordEn, actionWordZh, classifyFailure, coreErrorCode, desktopCliFallbackOf, pnpmPolicyHintOf, summarizeError } from './failures.ts'
 import { executedCommandOf } from './install-command.ts'
 import type { FailureAction, FailureKind } from './failures.ts'
 
@@ -255,18 +255,22 @@ export function hubIssueUrl(
   action: FailureAction = 'install',
 ): string {
   const kind = classifyFailure(message)
+  // #1192：回退只说明执行路径，不能据此断言 desktop 档拒绝了安装。
+  const reason = kind === 'hub' && desktopCliFallbackOf(message) && /\[no-output\]/i.test(message)
+    ? `${actionWordEn(action)} failed after PATH fallback (desktop CLI bootstrap not found, no output)`
+    : reasonTitleOf(kind, action)
   const executed = executedCommandOf(command, attempts)
   const zhWord = actionWordZh(action)
   const repo = pluginRepo && pluginRepo.trim() !== '' ? pluginRepo.trim() : 'unknown'
   const title = variant === 'misjudge'
     // 标题就点明「可能是误判」，维护者一眼能区分它和未分类时的默认去向
     ? `[dsh-plugin-hub] possible misjudgment: ${repo}`
-    : `[dsh-plugin-hub] ${reasonTitleOf(kind, action)}: ${repo}`
+    : `[dsh-plugin-hub] ${reason}: ${repo}`
   const code = coreErrorCode(message)
   const build = (coreChars: number): string => {
     const body = [
       '## Summary',
-      `- Auto-classified cause: ${reasonTitleOf(kind, action)}`,
+      `- Auto-classified cause: ${reason}`,
       `- Target plugin: \`${repo}\``,
       ...(code ? [`- Key error: \`${code}\``] : []),
       // 为什么投递到这里而非插件仓库：只有确有证据是插件自身构建/分发失败（pluginPrepare、
