@@ -5,6 +5,75 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 		var exports = module.exports;
 		Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
 		let react = require("react");
+		//#region src/client/logic/host-ai-diagnostics.ts
+		function createHostAiDiagnostics({ connection, remote, workspaces, sessions, uiWorkspace, conversation }) {
+			const workspaceId = () => workspaces.list.getSnapshot().items[0]?.workspaceId;
+			const connected = () => workspaceId() !== void 0 && connection.isLoopback && connection.state.getSnapshot() === "connected";
+			let checking;
+			let opening = false;
+			async function available() {
+				if (!connected()) return false;
+				if (checking) return checking;
+				const probe = (async () => {
+					let connectionChanged = false;
+					const unsubscribe = connection.state.subscribe(() => {
+						connectionChanged = true;
+						checking = void 0;
+					});
+					try {
+						const result = await remote.models.catalog();
+						if (connectionChanged || !connected() || !result.ok) return false;
+						const model = result.value.default;
+						return result.value.groups.some((group) => group.id === model.provider && group.models.some((item) => item.id === model.model));
+					} catch {
+						return false;
+					} finally {
+						unsubscribe();
+					}
+				})().finally(() => {
+					if (checking === probe) checking = void 0;
+				});
+				checking = probe;
+				return probe;
+			}
+			return {
+				connected,
+				subscribe(listener) {
+					const unsubscribeConnection = connection.state.subscribe(listener);
+					const unsubscribeWorkspaces = workspaces.list.subscribe(listener);
+					return () => {
+						unsubscribeConnection();
+						unsubscribeWorkspaces();
+					};
+				},
+				available,
+				async openDraft(prompt) {
+					if (opening) return false;
+					opening = true;
+					try {
+						if (!await available()) return false;
+						const workspace = workspaceId();
+						if (!workspace) return false;
+						const id = await sessions.create({ workspaceId: workspace });
+						if (!connected()) return false;
+						const ref = sessions.retain(id, {
+							source: "controllerOperation",
+							connection: false
+						});
+						try {
+							conversation.input.for(ref.binding.ctx).setDraft(prompt);
+							uiWorkspace.openSession(id);
+							return true;
+						} finally {
+							ref.release();
+						}
+					} finally {
+						opening = false;
+					}
+				}
+			};
+		}
+		//#endregion
 		//#region src/client/locales.ts
 		/**
 		* DSH Plugin Hub — the community plugin marketplace for DeepSeek Harness.
@@ -281,6 +350,13 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 			errorPlugin: "插件",
 			errorClose: "知道了",
 			errorCopy: "复制错误信息",
+			aiDiagnosticsOpen: "交给 AI 排查",
+			aiDiagnosticsCopy: "复制错误日志",
+			aiDiagnosticsManualCopy: "自动复制不可用，请手动复制错误日志",
+			aiDiagnosticsOpening: "正在打开对话…",
+			aiDiagnosticsReview: "打开诊断草稿，由你检查并发送。",
+			aiDiagnosticsUnavailable: "未能打开诊断对话。可以复制错误日志。",
+			aiDiagnosticsPrompt: "请帮我排查这次 DeepSeek Harness 插件操作失败。区分已知事实和推测，先给出可逆的排查步骤。证据不足时，请告诉我需要补充哪些脱敏日志。不要自动修改我的项目或系统。",
 			errCopied: "错误信息已复制",
 			failCopy: "复制完整错误信息",
 			failIssueHint: "带着错误日志去作者仓库一键提交 Issue（正文含官网收录链接）",
@@ -742,6 +818,13 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 			errorPlugin: "Plugin",
 			errorClose: "Got it",
 			errorCopy: "Copy error",
+			aiDiagnosticsOpen: "Troubleshoot with AI",
+			aiDiagnosticsCopy: "Copy error log",
+			aiDiagnosticsManualCopy: "Clipboard unavailable. Copy the error log manually.",
+			aiDiagnosticsOpening: "Opening chat…",
+			aiDiagnosticsReview: "Opens a diagnostic draft for you to review and send.",
+			aiDiagnosticsUnavailable: "Could not open a diagnostic chat. You can still copy the error log.",
+			aiDiagnosticsPrompt: "Help me diagnose this DeepSeek Harness plugin failure. Separate observations from hypotheses and start with reversible checks. If more evidence is needed, ask for specific redacted logs. Do not modify my project or system automatically.",
 			errCopied: "Error copied",
 			failCopy: "Copy full log",
 			failIssueHint: "Open a pre-filled issue on the author repo with this error log (includes catalog links)",
@@ -953,46 +1036,46 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 			css: css$11
 		});
 		var Header_module_css_default = {
-			"aboutBtn": "i_Fh2G_aboutBtn",
+			"brandTitle": "i_Fh2G_brandTitle",
+			"header": "i_Fh2G_header",
+			"tab": "i_Fh2G_tab",
 			"tabActive": "i_Fh2G_tabActive",
-			"version": "i_Fh2G_version",
-			"root": "i_Fh2G_root",
-			"segBtnActive": "i_Fh2G_segBtnActive",
-			"tagline": "i_Fh2G_tagline",
-			"githubLink": "i_Fh2G_githubLink",
+			"copyIcon": "i_Fh2G_copyIcon",
+			"segGroup": "i_Fh2G_segGroup",
+			"githubIcon": "i_Fh2G_githubIcon",
+			"controls": "i_Fh2G_controls",
 			"searchRow": "i_Fh2G_searchRow",
 			"tabs": "i_Fh2G_tabs",
-			"headerRight": "i_Fh2G_headerRight",
 			"langBtn": "i_Fh2G_langBtn",
-			"tab": "i_Fh2G_tab",
-			"tabCount": "i_Fh2G_tabCount",
-			"brandTitle": "i_Fh2G_brandTitle",
-			"controls": "i_Fh2G_controls",
-			"segLabel": "i_Fh2G_segLabel",
-			"sortGroup": "i_Fh2G_sortGroup",
-			"segBtn": "i_Fh2G_segBtn",
-			"adBanner": "i_Fh2G_adBanner",
-			"tabsRow": "i_Fh2G_tabsRow",
-			"search": "i_Fh2G_search",
 			"adArrow": "i_Fh2G_adArrow",
+			"search": "i_Fh2G_search",
+			"tagline": "i_Fh2G_tagline",
+			"segBtn": "i_Fh2G_segBtn",
+			"tabsRow": "i_Fh2G_tabsRow",
+			"adBadge": "i_Fh2G_adBadge",
+			"headerRight": "i_Fh2G_headerRight",
+			"resultSeg": "i_Fh2G_resultSeg",
+			"taglineLink": "i_Fh2G_taglineLink",
+			"adBanner": "i_Fh2G_adBanner",
+			"version": "i_Fh2G_version",
+			"root": "i_Fh2G_root",
+			"logoIcon": "i_Fh2G_logoIcon",
+			"aboutBtn": "i_Fh2G_aboutBtn",
 			"headerTitleRow": "i_Fh2G_headerTitleRow",
 			"hubUpdateBadge": "i_Fh2G_hubUpdateBadge",
-			"copyIcon": "i_Fh2G_copyIcon",
 			"adText": "i_Fh2G_adText",
-			"header": "i_Fh2G_header",
-			"title": "i_Fh2G_title",
-			"taglineLink": "i_Fh2G_taglineLink",
-			"githubIcon": "i_Fh2G_githubIcon",
-			"adBadge": "i_Fh2G_adBadge",
-			"segGroup": "i_Fh2G_segGroup",
 			"resultCount": "i_Fh2G_resultCount",
-			"resultSeg": "i_Fh2G_resultSeg",
-			"versionBtn": "i_Fh2G_versionBtn",
-			"logoIcon": "i_Fh2G_logoIcon"
+			"segBtnActive": "i_Fh2G_segBtnActive",
+			"sortGroup": "i_Fh2G_sortGroup",
+			"tabCount": "i_Fh2G_tabCount",
+			"title": "i_Fh2G_title",
+			"segLabel": "i_Fh2G_segLabel",
+			"githubLink": "i_Fh2G_githubLink",
+			"versionBtn": "i_Fh2G_versionBtn"
 		};
 		//#endregion
 		//#region \0dsh-css:src/client/styles/Modal.module.css.mjs
-		const css$10 = ".Gl68cG_overlay{z-index:998;-webkit-user-select:none;user-select:none;background:#00000061;justify-content:center;align-items:center;animation:.16s ease-out Gl68cG_overlayIn;display:flex;position:fixed;top:0;bottom:0;left:0;right:0}.Gl68cG_modal,.Gl68cG_errorModal{background:var(--hub-bg-1);border:1px solid var(--hub-border-2);border-radius:10px;flex-direction:column;gap:10px;width:540px;max-width:calc(100vw - 32px);max-height:calc(100vh - 64px);padding:14px 16px;animation:.18s ease-out Gl68cG_modalIn;display:flex;box-shadow:0 12px 40px #0000003d}.Gl68cG_errorModal{width:720px;max-width:calc(100vw - 48px)}.Gl68cG_modalWide{width:640px;max-width:calc(100vw - 48px)}.Gl68cG_helpModal{width:760px;max-width:calc(100vw - 48px)}.Gl68cG_logModal{width:820px;max-width:calc(100vw - 48px);height:min(540px,100vh - 64px)}.Gl68cG_modalHead{flex-shrink:0;justify-content:space-between;align-items:center;gap:8px;display:flex}.Gl68cG_modalTitle{color:var(--hub-text-primary);font-size:14px;font-weight:600;line-height:20px}.Gl68cG_modalTitleBusy{color:var(--hub-brand)}.Gl68cG_modalTitleQueued{color:var(--hub-warning)}.Gl68cG_modalClose{width:24px;height:24px;color:var(--hub-text-tertiary);cursor:pointer;-webkit-user-select:none;user-select:none;background:0 0;border:none;border-radius:6px;flex-shrink:0;justify-content:center;align-items:center;font-size:16px;line-height:1;display:inline-flex}.Gl68cG_modalClose:hover{color:var(--hub-text-primary);background:var(--hub-bg-hover)}.Gl68cG_modalCloseIcon{flex-shrink:0;width:14px;height:14px}.Gl68cG_confirmIconWrap{justify-content:center;padding:2px 0 6px;display:flex}.Gl68cG_confirmIcon{background:var(--hub-brand);border-radius:50%;flex:none;justify-content:center;align-items:center;width:48px;height:48px;display:inline-flex;box-shadow:0 4px 12px #4f6ef747}.Gl68cG_confirmIconDanger{background:var(--hub-danger);box-shadow:0 4px 12px #d1242f4d}.Gl68cG_dangerConfirm{color:#fff;background:var(--hub-danger);border:1px solid var(--hub-danger);cursor:pointer;-webkit-user-select:none;user-select:none;border-radius:6px;flex:none;height:28px;padding:0 14px;font-size:12px;font-weight:600;transition:background-color .12s,border-color .12s}.Gl68cG_dangerConfirm:hover:not(:disabled){background:var(--hub-danger-hover);border-color:var(--hub-danger-hover)}.Gl68cG_dangerConfirm:disabled{opacity:.55;cursor:default}.Gl68cG_confirmPrimary{color:#fff;background:var(--hub-brand);border:1px solid var(--hub-brand);cursor:pointer;-webkit-user-select:none;user-select:none;border-radius:6px;flex:none;height:28px;padding:0 14px;font-size:12px;font-weight:600;transition:filter .12s}.Gl68cG_confirmPrimary:hover:not(:disabled){filter:brightness(1.08)}.Gl68cG_confirmPrimary:disabled{opacity:.55;cursor:default}.Gl68cG_modalDesc{color:var(--hub-text-secondary);font-size:12px;line-height:18px}.Gl68cG_trustHint{color:var(--hub-danger-text);background:var(--hub-danger-tint);border:1px solid var(--hub-danger-border-soft);border-radius:6px;padding:6px 10px;font-size:12px;font-weight:500;line-height:18px}.Gl68cG_cliOnlyHint{color:var(--hub-text-secondary);background:var(--hub-bg-hover);border-radius:6px;padding:6px 10px;font-size:12px;line-height:18px}.Gl68cG_failedCopyHint{color:var(--hub-danger-text);background:var(--hub-danger-tint);border:1px solid var(--hub-danger-border-soft);border-radius:6px;padding:6px 10px;font-size:12px;font-weight:500;line-height:18px}.Gl68cG_modalRow{align-items:baseline;gap:8px;min-width:0;font-size:12px;line-height:18px;display:flex}.Gl68cG_modalLabel{min-width:64px;color:var(--hub-text-tertiary);flex-shrink:0}.Gl68cG_modalValue{text-overflow:ellipsis;white-space:nowrap;min-width:0;color:var(--hub-text-primary);font-weight:500;overflow:hidden}.Gl68cG_modalLink{text-overflow:ellipsis;white-space:nowrap;min-width:0;color:var(--hub-brand);cursor:pointer;-webkit-user-select:none;user-select:none;align-items:center;gap:4px;font-weight:500;text-decoration:none;transition:color .12s;display:inline-flex;overflow:hidden}.Gl68cG_modalLink:hover{color:var(--hub-brand-hover);text-decoration:underline}.Gl68cG_linkIcon{flex-shrink:0}.Gl68cG_modalCmd{color:var(--hub-text-primary);background:var(--hub-bg-2);border:1px solid var(--hub-border-2);cursor:pointer;-webkit-user-select:none;user-select:none;border-radius:6px;justify-content:space-between;align-items:center;gap:8px;padding:6px 6px 6px 10px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;line-height:18px;transition:border-color .12s,background .12s;display:flex}.Gl68cG_modalCmd:hover{border-color:var(--hub-border-ghost);background:var(--hub-bg-3)}.Gl68cG_modalCmdText{text-overflow:ellipsis;white-space:nowrap;min-width:0;overflow:hidden}.Gl68cG_modalCmdCopy{color:var(--hub-brand);cursor:pointer;-webkit-user-select:none;user-select:none;background:0 0;border:none;border-radius:4px;flex-shrink:0;align-items:center;gap:3px;padding:1px 7px;font-family:inherit;font-size:11px;line-height:16px;transition:color .12s,background .12s;display:inline-flex}.Gl68cG_modalCmdCopy:hover{color:var(--hub-brand-hover);background:var(--hub-bg-2)}.Gl68cG_modalActions{justify-content:flex-end;align-items:center;gap:8px;margin-top:2px;display:flex}.Gl68cG_modalBody{flex-direction:column;flex:auto;gap:10px;min-height:0;display:flex;overflow-y:auto}.Gl68cG_toast{z-index:1000;background:var(--hub-btn-fill);color:var(--hub-text-on-fill);pointer-events:none;white-space:nowrap;border:none;border-radius:8px;padding:10px 16px;font-size:12px;font-weight:500;line-height:18px;animation:.22s ease-out Gl68cG_toastIn;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);box-shadow:0 6px 24px #00000047}@keyframes Gl68cG_toastIn{0%{opacity:0;transform:translate(-50%,-44%)}to{opacity:1;transform:translate(-50%,-50%)}}.Gl68cG_toastFail{background:var(--hub-danger);color:#fff;border-color:#ffffff3d}.Gl68cG_queueSection{flex-direction:column;gap:6px;display:flex}.Gl68cG_queueSectionTitle{color:var(--hub-text-secondary);padding:4px 2px 0;font-size:12px;font-weight:600;line-height:18px}.Gl68cG_pendingRowStatus{color:var(--hub-warn);flex-shrink:0;font-weight:500}.Gl68cG_pendingRowActions{flex-shrink:0;gap:8px;margin-left:auto;display:flex}.Gl68cG_queueRow{border:1px solid var(--hub-border-2);background:var(--hub-bg-2);cursor:pointer;-webkit-user-select:none;user-select:none;border-radius:8px;flex-direction:column;gap:5px;padding:8px 10px;font-size:12px;line-height:18px;transition:background .12s;display:flex}.Gl68cG_queueRow:hover{background:var(--hub-brand-tint)}.Gl68cG_queueRowHead{align-items:center;gap:10px;display:flex}.Gl68cG_queueRowTarget{text-overflow:ellipsis;white-space:nowrap;min-width:0;color:var(--hub-text-primary);flex:1;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow:hidden}.Gl68cG_queueRowDesc{color:var(--hub-text-tertiary);-webkit-line-clamp:2;-webkit-box-orient:vertical;display:-webkit-box;overflow:hidden}.Gl68cG_queueRowBody{align-items:center;gap:8px;display:flex}.Gl68cG_queueRowStatus{color:var(--hub-brand);flex-shrink:0;font-weight:500}.Gl68cG_queueRowTrack{flex:1;min-width:0}.Gl68cG_queueRowPct{color:var(--hub-text-tertiary);font-variant-numeric:tabular-nums;flex-shrink:0}.Gl68cG_stripCancel{color:var(--hub-text-secondary);cursor:pointer;-webkit-user-select:none;user-select:none;background:0 0;border:none;border-radius:6px;flex-shrink:0;padding:2px 10px;font-size:12px;line-height:18px;transition:background .12s,color .12s}.Gl68cG_stripCancel:hover{background:var(--hub-danger-tint);color:var(--hub-danger-text)}.Gl68cG_stripCancel:disabled{opacity:.45;cursor:default}.Gl68cG_queuedHint{color:var(--hub-brand);background:var(--hub-brand-tint);border:1px solid var(--hub-brand-border-soft);border-radius:6px;padding:5px 10px;font-size:12px;line-height:18px}.Gl68cG_errorTitle{color:var(--hub-danger-text);font-size:14px;font-weight:600;line-height:20px}.Gl68cG_errorBox{border:1px solid var(--hub-danger-border);background:var(--hub-danger-tint-weak);max-height:72px;color:var(--hub-text-primary);white-space:pre-wrap;word-break:break-word;-webkit-user-select:none;user-select:none;border-radius:6px;margin:0;padding:10px 12px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;line-height:17px;overflow:auto}.Gl68cG_errorCopySoft{color:var(--hub-text-tertiary);cursor:pointer;-webkit-user-select:none;user-select:none;background:0 0;border:none;border-radius:4px;flex-shrink:0;align-items:center;padding:2px 8px;font-size:11px;line-height:16px;transition:color .12s,background .12s;display:inline-flex}.Gl68cG_errorCopySoft:hover{color:var(--hub-text-secondary);background:var(--hub-bg-2)}.Gl68cG_errorHint{color:var(--hub-text-tertiary);font-size:12px;line-height:18px}.Gl68cG_modalCancel,.Gl68cG_modalCopy{color:var(--hub-text-secondary);cursor:pointer;-webkit-user-select:none;user-select:none;background:0 0;border:none;border-radius:6px;padding:5px 14px;font-size:12px;line-height:18px;transition:color .12s,background .12s}.Gl68cG_modalCancel:hover,.Gl68cG_modalCopy:hover{color:var(--hub-text-primary);background:var(--hub-bg-hover)}.Gl68cG_modalInstall{color:var(--hub-text-on-fill);background:var(--hub-btn-fill);cursor:pointer;-webkit-user-select:none;user-select:none;border:none;border-radius:6px;padding:5px 14px;font-size:12px;font-weight:600;line-height:18px;transition:background .12s}.Gl68cG_modalInstall:hover{background:var(--hub-btn-hover)}.Gl68cG_modalCopy:disabled,.Gl68cG_modalInstall:disabled,.Gl68cG_modalCancel:disabled,.Gl68cG_modalClose:disabled,.Gl68cG_uninstallConfirm:disabled{opacity:.55;cursor:not-allowed;pointer-events:none}.Gl68cG_uninstallConfirm{color:#fff;background:var(--hub-danger);cursor:pointer;-webkit-user-select:none;user-select:none;border:none;border-radius:6px;padding:5px 14px;font-size:12px;font-weight:600;line-height:18px;transition:background .12s}.Gl68cG_uninstallConfirm:hover{background:var(--hub-danger-hover)}.Gl68cG_result{text-align:center;flex-direction:column;align-items:center;gap:5px;padding:10px 0 2px;display:flex}.Gl68cG_resultCheck{background:var(--hub-success-tint);width:40px;height:40px;color:var(--hub-success);border-radius:50%;justify-content:center;align-items:center;margin-bottom:3px;display:inline-flex}.Gl68cG_resultCheckIcon{flex-shrink:0;width:20px;height:20px}.Gl68cG_resultTitle{color:var(--hub-text-primary);font-size:13px;font-weight:600;line-height:20px}.Gl68cG_resultDesc{color:var(--hub-text-secondary);font-size:12px;line-height:18px}.Gl68cG_resultRestarting{color:var(--hub-text-tertiary);padding:12px 0 6px;font-size:12px;line-height:18px}.Gl68cG_bundleDeselectedHint{text-align:left;color:var(--hub-warning);padding:12px 0 6px;font-size:12px;line-height:18px}.Gl68cG_restartLater{color:var(--hub-text-secondary);cursor:pointer;-webkit-user-select:none;user-select:none;background:0 0;border:none;border-radius:6px;padding:5px 14px;font-size:12px;line-height:18px;transition:color .12s,background .12s}.Gl68cG_restartLater:hover{color:var(--hub-text-primary);background:var(--hub-bg-hover)}.Gl68cG_restartNow{color:var(--hub-text-on-fill);background:var(--hub-btn-fill);cursor:pointer;-webkit-user-select:none;user-select:none;border:none;border-radius:6px;padding:5px 14px;font-size:12px;font-weight:600;line-height:18px;transition:background .12s}.Gl68cG_restartNow:hover{background:var(--hub-btn-hover)}.Gl68cG_restartNow:disabled{opacity:.55;cursor:not-allowed;pointer-events:none}.Gl68cG_restartNowWarning{color:#fff;background:var(--hub-warning);cursor:pointer;-webkit-user-select:none;user-select:none;border:none;border-radius:6px;padding:5px 14px;font-size:12px;font-weight:600;line-height:18px;transition:background .12s}.Gl68cG_restartNowWarning:hover{background:var(--hub-warning-hover)}.Gl68cG_restartNowWarning:disabled{opacity:.55;cursor:not-allowed;pointer-events:none}.Gl68cG_result .Gl68cG_modalActions{justify-content:center;gap:10px;margin-top:0;padding:6px 0 2px}.Gl68cG_result .Gl68cG_modalActions .Gl68cG_restartLater,.Gl68cG_result .Gl68cG_modalActions .Gl68cG_restartNow,.Gl68cG_result .Gl68cG_modalActions .Gl68cG_restartNowWarning{min-width:100px}.Gl68cG_progress{margin:10px 0 2px}.Gl68cG_progressHead{justify-content:flex-end;align-items:center;margin-bottom:3px;display:flex}.Gl68cG_progressText{color:var(--hub-text-secondary);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;line-height:14px}.Gl68cG_progressTrack{background:var(--hub-border-2);border-radius:2px;height:4px;overflow:hidden}.Gl68cG_progressFill{background:var(--hub-brand);border-radius:2px;height:100%;transition:width .32s}.Gl68cG_progressFillFail{background:var(--hub-danger)}@keyframes Gl68cG_overlayIn{0%{opacity:0}to{opacity:1}}@keyframes Gl68cG_modalIn{0%{opacity:0;transform:translateY(6px)scale(.98)}to{opacity:1;transform:translateY(0)scale(1)}}.Gl68cG_failList{flex-direction:column;gap:12px;padding-right:2px;display:flex}.Gl68cG_failRow{border:1px solid var(--hub-border-2);background:var(--hub-bg-2);border-radius:8px;flex-direction:column;gap:8px;padding:10px 12px;display:flex}.Gl68cG_failHead{align-items:center;gap:8px;min-width:0;display:flex}.Gl68cG_noticeList{flex-direction:column;gap:10px;padding-right:2px;display:flex}.Gl68cG_noticeRow{border:1px solid var(--hub-border-2);background:var(--hub-bg-2);border-radius:8px;flex-direction:column;align-items:stretch;gap:6px;padding:10px 12px;display:flex}.Gl68cG_noticeRowMain{align-items:center;gap:10px;width:100%;min-width:0;display:flex}.Gl68cG_noticeBadgeOk,.Gl68cG_noticeBadgeFail{border-radius:50%;flex-shrink:0;justify-content:center;align-items:center;width:28px;height:28px;display:inline-flex;box-shadow:0 2px 6px #0000002e}.Gl68cG_noticeBadgeOk{background:var(--hub-success)}.Gl68cG_noticeBadgeFail{background:var(--hub-danger)}.Gl68cG_noticeBadgeIcon{flex-shrink:0;width:12px;height:12px}.Gl68cG_noticeMain{flex-direction:column;flex:1;gap:8px;min-width:0;display:flex}.Gl68cG_noticeHead{align-items:center;gap:8px;min-width:0;display:flex}.Gl68cG_noticeTextOk{color:var(--hub-success);flex-shrink:0;font-size:12px;font-weight:600;line-height:18px}.Gl68cG_noticeTextFail{color:var(--hub-danger-text);flex-shrink:0;font-size:12px;font-weight:600;line-height:18px}.Gl68cG_noticeFoot{justify-content:flex-end;align-items:center;display:flex}.Gl68cG_noticeTime{color:var(--hub-text-tertiary);font-variant-numeric:tabular-nums;flex-shrink:0;font-size:11px;line-height:16px}.Gl68cG_noticeRemove{width:22px;height:22px;color:var(--hub-text-tertiary);cursor:pointer;-webkit-user-select:none;user-select:none;background:0 0;border:none;border-radius:5px;flex-shrink:0;justify-content:center;align-items:center;margin-left:auto;transition:color .12s,background .12s;display:inline-flex}.Gl68cG_noticeRemove:hover{color:var(--hub-danger-text);background:var(--hub-danger-tint)}.Gl68cG_noticeRowOk .Gl68cG_noticeRemove{margin-left:0}.Gl68cG_noticeRowOk .Gl68cG_noticeTime{margin-left:auto}.Gl68cG_noticeRowUpdate{cursor:pointer;transition:border-color .12s,background .12s}.Gl68cG_noticeRowUpdate:hover{border-color:var(--hub-brand);background:var(--hub-brand-tint)}.Gl68cG_noticeVersion{color:var(--hub-brand);background:var(--hub-brand-tint);border:1px solid var(--hub-brand-border);font-variant-numeric:tabular-nums;border-radius:5px;flex-shrink:0;padding:0 6px;font-size:11px;font-weight:600;line-height:18px}.Gl68cG_noticeUpdateGo{color:#fff;background:var(--hub-brand);cursor:pointer;-webkit-user-select:none;user-select:none;border:none;border-radius:5px;flex-shrink:0;margin-left:2px;padding:2px 8px;font-size:11px;font-weight:600;line-height:16px;transition:background .12s}.Gl68cG_noticeUpdateGo:hover{background:var(--hub-brand-hover)}.Gl68cG_noticeIgnore{color:var(--hub-text-secondary);border:1px solid var(--hub-border-2);cursor:pointer;-webkit-user-select:none;user-select:none;background:0 0;border-radius:5px;flex-shrink:0;margin-left:2px;padding:1px 8px;font-size:11px;font-weight:500;line-height:16px;transition:color .12s,border-color .12s,background .12s}.Gl68cG_noticeIgnore:hover{color:var(--hub-danger-text);border-color:var(--hub-danger-border);background:var(--hub-danger-tint)}.Gl68cG_failKind{border:1px solid #0000;border-radius:4px;flex-shrink:0;padding:0 6px;font-size:10px;font-weight:500;line-height:16px}.Gl68cG_failKindInstall{color:var(--hub-danger-text);border-color:var(--hub-danger-border);background:var(--hub-danger-tint)}.Gl68cG_failKindUninstall{color:var(--hub-warn);border-color:var(--hub-warn-border);background:var(--hub-warn-tint)}.Gl68cG_failRepo{text-overflow:ellipsis;white-space:nowrap;min-width:0;color:var(--hub-brand);cursor:pointer;-webkit-user-select:none;user-select:none;flex:1;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:18px;text-decoration:none;overflow:hidden}.Gl68cG_failRepo:hover{text-decoration:none}a.Gl68cG_failRepo{color:#2f6feb}.Gl68cG_failRepoLabel{color:var(--hub-text-secondary)}a.Gl68cG_failRepo:hover .Gl68cG_failRepoUrl{text-decoration:underline}.Gl68cG_failCopy{color:var(--hub-text-tertiary);cursor:pointer;-webkit-user-select:none;user-select:none;background:0 0;border:none;border-radius:4px;flex-shrink:0;align-items:center;padding:2px 8px;font-size:11px;line-height:16px;transition:color .12s,background .12s;display:inline-flex}.Gl68cG_failCopy:hover{color:var(--hub-text-secondary);background:var(--hub-bg-2)}.Gl68cG_failEmpty{text-align:center;color:var(--hub-text-tertiary);padding:24px 0;font-size:12px;line-height:18px}.Gl68cG_failClear{color:var(--hub-danger);cursor:pointer;-webkit-user-select:none;user-select:none;background:0 0;border:none;border-radius:6px;padding:5px 14px;font-size:12px;line-height:18px;transition:color .12s,background .12s}.Gl68cG_failClear:hover{color:#fff;background:var(--hub-danger)}.Gl68cG_failBigIssue{box-sizing:border-box;text-align:center;color:#fff;background:var(--hub-danger);border:1px solid var(--hub-danger);cursor:pointer;-webkit-user-select:none;user-select:none;border-radius:8px;width:100%;margin-top:4px;padding:3px 16px;font-size:13px;font-weight:600;line-height:18px;text-decoration:none;transition:background .12s,border-color .12s,box-shadow .12s;display:block}.Gl68cG_failBigIssue:hover{background:var(--hub-danger-hover);border-color:var(--hub-danger-hover);box-shadow:0 3px 10px #d1242f59}.Gl68cG_failKindTitle{text-align:left;color:var(--hub-danger-text);margin-top:10px;font-size:15px;font-weight:700;line-height:22px}.Gl68cG_failReason{white-space:pre-line;text-align:left;color:var(--hub-text-secondary);margin-top:2px;font-size:12.5px;font-weight:400;line-height:19px}.Gl68cG_failPrepareHint{white-space:pre-line;text-align:left;color:var(--hub-warning);background:var(--hub-warning-tint);border:1px solid var(--hub-warning-border);border-radius:6px;margin-top:6px;margin-bottom:12px;padding:8px 12px;font-size:12px;line-height:18px}.Gl68cG_failDiagBtn{box-sizing:border-box;text-align:center;width:100%;color:var(--hub-text-on-fill);background:var(--hub-btn-fill);cursor:pointer;-webkit-user-select:none;user-select:none;border:none;border-radius:8px;margin-top:8px;padding:5px 16px;font-size:13px;font-weight:600;line-height:18px;transition:background .12s,box-shadow .12s;display:block}.Gl68cG_failDiagBtn:hover{background:var(--hub-btn-hover);box-shadow:0 3px 10px #0000001f}.Gl68cG_failMisjudgeLink{color:var(--hub-text-tertiary);cursor:pointer;margin-top:6px;font-size:12px;line-height:18px;text-decoration:underline;display:inline-block}.Gl68cG_failMisjudgeLink:hover{color:var(--hub-text-secondary)}.Gl68cG_failNetworkTarget{word-break:break-all;color:var(--hub-danger);background:var(--hub-danger-tint);border:1px solid var(--hub-danger-border);border-radius:6px;margin-top:6px;padding:8px 12px;font-size:13px;font-weight:700;line-height:20px}.Gl68cG_aboutModal{width:560px;max-width:calc(100vw - 48px)}.Gl68cG_aboutContent{min-height:0;max-height:340px;color:var(--hub-text-secondary);background:var(--hub-bg-2);border:1px solid var(--hub-border-2);border-radius:8px;flex:auto;padding:10px 12px;font-size:12px;line-height:18px;overflow-y:auto}.Gl68cG_aboutContent>:first-child{margin-top:0}.Gl68cG_aboutContent>:last-child{margin-bottom:0}.Gl68cG_aboutContent h2,.Gl68cG_aboutContent h3,.Gl68cG_aboutContent h4,.Gl68cG_aboutContent h5{color:var(--hub-text-primary);margin:10px 0 4px;font-size:13px;font-weight:600;line-height:20px}.Gl68cG_aboutContent h2{font-size:14px}.Gl68cG_aboutContent p{margin:4px 0}.Gl68cG_aboutContent ul,.Gl68cG_aboutContent ol{margin:4px 0;padding-left:18px}.Gl68cG_aboutContent li{margin:2px 0}.Gl68cG_aboutContent code{background:var(--hub-bg-hover);color:var(--hub-text-primary);border-radius:4px;padding:1px 4px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px}.Gl68cG_aboutContent pre{background:var(--hub-bg-1);border:1px solid var(--hub-border-2);border-radius:6px;margin:6px 0;padding:8px 10px;overflow-x:auto}.Gl68cG_aboutContent pre code{background:0 0;border-radius:0;padding:0}.Gl68cG_aboutContent blockquote{border-left:3px solid var(--hub-brand);background:var(--hub-bg-hover);color:var(--hub-text-tertiary);border-radius:0 6px 6px 0;margin:6px 0;padding:2px 10px}.Gl68cG_aboutContent a{color:var(--hub-brand);text-decoration:none}.Gl68cG_aboutContent a:hover{color:var(--hub-brand-hover);text-decoration:underline}.Gl68cG_aboutContent img{border-radius:8px;max-width:100%;max-height:220px;margin:8px auto;display:block;box-shadow:0 2px 8px #0000001f}.Gl68cG_aboutContent img[width=\"100\"]{object-fit:contain;width:100px;height:100px;max-height:100px}.Gl68cG_aboutMeta{color:var(--hub-text-tertiary);font-size:11px;line-height:16px}.Gl68cG_hubUpdateModal{width:620px;max-width:calc(100vw - 48px)}.Gl68cG_hubVersionBar{flex-wrap:wrap;align-items:center;gap:4px 10px;display:flex}.Gl68cG_hubVersionNumber{color:var(--hub-text-primary);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:18px;font-weight:600;line-height:26px}.Gl68cG_hubStateChip{white-space:nowrap;border:1px solid #0000;border-radius:999px;padding:0 8px;font-size:11px;line-height:18px}.Gl68cG_hubStateLatest{color:var(--hub-success);border-color:var(--hub-success-border);background:var(--hub-success-tint)}.Gl68cG_hubStateAvailable{color:var(--hub-warn);border-color:var(--hub-warn-border);background:var(--hub-warn-tint)}.Gl68cG_hubStatePending{color:var(--hub-text-tertiary);border-color:var(--hub-border-2)}.Gl68cG_hubVersionDate{color:var(--hub-text-tertiary);margin-left:auto;font-size:12px;line-height:18px}.Gl68cG_hubUpdateNotes{min-height:0;max-height:300px;color:var(--hub-text-secondary);background:var(--hub-bg-2);border:1px solid var(--hub-border-2);border-radius:8px;flex:auto;padding:10px 12px;font-size:12px;line-height:18px;overflow-y:auto}.Gl68cG_hubUpdateNotes>:first-child{margin-top:0}.Gl68cG_hubUpdateNotes>:last-child{margin-bottom:0}.Gl68cG_hubUpdateNotes h2,.Gl68cG_hubUpdateNotes h3,.Gl68cG_hubUpdateNotes h4,.Gl68cG_hubUpdateNotes h5{color:var(--hub-text-primary);margin:10px 0 4px;font-size:13px;font-weight:600;line-height:20px}.Gl68cG_hubUpdateNotes h2{font-size:14px}.Gl68cG_hubUpdateNotes p{margin:4px 0}.Gl68cG_hubUpdateNotes ul,.Gl68cG_hubUpdateNotes ol{margin:4px 0;padding-left:18px}.Gl68cG_hubUpdateNotes li{margin:2px 0}.Gl68cG_hubUpdateNotes code{background:var(--hub-bg-hover);color:var(--hub-text-primary);border-radius:4px;padding:1px 4px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px}.Gl68cG_hubUpdateNotes pre{background:var(--hub-bg-1);border:1px solid var(--hub-border-2);border-radius:6px;margin:6px 0;padding:8px 10px;overflow-x:auto}.Gl68cG_hubUpdateNotes pre code{background:0 0;border-radius:0;padding:0}.Gl68cG_hubUpdateNotes blockquote{border-left:3px solid var(--hub-brand);background:var(--hub-bg-hover);color:var(--hub-text-tertiary);border-radius:0 6px 6px 0;margin:6px 0;padding:2px 10px}.Gl68cG_hubUpdateNotes a{color:var(--hub-brand);text-decoration:none}.Gl68cG_hubUpdateNotes a:hover{color:var(--hub-brand-hover);text-decoration:underline}.Gl68cG_detailModal{width:580px;max-width:calc(100vw - 48px)}.Gl68cG_detailUpdateHint{color:var(--hub-brand);background:var(--hub-brand-tint);border:1px solid var(--hub-brand-border-soft);border-radius:6px;padding:6px 10px;font-size:12px;line-height:18px}.Gl68cG_detailGrid{flex-direction:column;gap:6px;display:flex}.Gl68cG_detailRow{align-items:baseline;gap:10px;min-width:0;font-size:12px;line-height:20px;display:flex}.Gl68cG_detailLabel{text-align:right;width:76px;color:var(--hub-text-tertiary);flex-shrink:0}.Gl68cG_detailValue{min-width:0;color:var(--hub-text-primary);flex-wrap:wrap;flex:auto;align-items:baseline;gap:4px 6px;font-weight:500;display:flex}.Gl68cG_detailMono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;font-weight:500}.Gl68cG_detailArrow{color:var(--hub-text-tertiary);align-items:baseline;gap:4px;display:inline-flex}.Gl68cG_detailDim{color:var(--hub-text-tertiary);font-size:11px;font-weight:400}.Gl68cG_detailLink{min-width:0;color:var(--hub-brand);cursor:pointer;-webkit-user-select:none;user-select:none;align-items:center;gap:4px;font-weight:500;text-decoration:none;transition:color .12s;display:inline-flex}.Gl68cG_detailLink:hover{color:var(--hub-brand-hover);text-decoration:underline}.Gl68cG_detailStars{color:#b45309;font-weight:600}.Gl68cG_detailPath{min-width:0;color:var(--hub-text-primary);background:var(--hub-bg-2);border:1px solid var(--hub-border-2);border-radius:6px;flex:auto;justify-content:space-between;align-items:center;gap:6px;padding:3px 3px 3px 8px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;line-height:18px;transition:border-color .12s,background .12s;display:flex}.Gl68cG_detailPath:hover{border-color:var(--hub-border-ghost);background:var(--hub-bg-3)}.Gl68cG_detailPathText{text-overflow:ellipsis;white-space:nowrap;cursor:pointer;-webkit-user-select:none;user-select:none;min-width:0;overflow:hidden}.Gl68cG_detailPathActions{flex-shrink:0;align-items:center;gap:4px;display:inline-flex}.Gl68cG_detailPathBtn{width:28px;height:28px;color:var(--hub-brand);background:var(--hub-brand-tint);border:1px solid var(--hub-brand-border-soft);cursor:pointer;-webkit-user-select:none;user-select:none;border-radius:6px;justify-content:center;align-items:center;transition:color .12s,background .12s,border-color .12s;display:inline-flex}.Gl68cG_detailPathBtn svg{width:15px;height:15px}.Gl68cG_detailPathBtn:hover{color:#fff;background:var(--hub-brand);border-color:var(--hub-brand)}.Gl68cG_detailStatusRunning,.Gl68cG_detailStatusPending{border-radius:50%;flex-shrink:0;align-self:center;width:8px;height:8px}.Gl68cG_detailStatusRunning{background:var(--hub-success)}.Gl68cG_detailStatusPending{background:var(--hub-warning)}.Gl68cG_detailStatusText{font-weight:500}";
+		const css$10 = ".Gl68cG_overlay{z-index:998;-webkit-user-select:none;user-select:none;background:#00000061;justify-content:center;align-items:center;animation:.16s ease-out Gl68cG_overlayIn;display:flex;position:fixed;top:0;bottom:0;left:0;right:0}.Gl68cG_modal,.Gl68cG_errorModal{background:var(--hub-bg-1);border:1px solid var(--hub-border-2);border-radius:10px;flex-direction:column;gap:10px;width:540px;max-width:calc(100vw - 32px);max-height:calc(100vh - 64px);padding:14px 16px;animation:.18s ease-out Gl68cG_modalIn;display:flex;box-shadow:0 12px 40px #0000003d}.Gl68cG_errorModal{width:720px;max-width:calc(100vw - 48px)}.Gl68cG_modalWide{width:640px;max-width:calc(100vw - 48px)}.Gl68cG_helpModal{width:760px;max-width:calc(100vw - 48px)}.Gl68cG_logModal{width:820px;max-width:calc(100vw - 48px);height:min(540px,100vh - 64px)}.Gl68cG_modalHead{flex-shrink:0;justify-content:space-between;align-items:center;gap:8px;display:flex}.Gl68cG_modalTitle{color:var(--hub-text-primary);font-size:14px;font-weight:600;line-height:20px}.Gl68cG_modalTitleBusy{color:var(--hub-brand)}.Gl68cG_modalTitleQueued{color:var(--hub-warning)}.Gl68cG_modalClose{width:24px;height:24px;color:var(--hub-text-tertiary);cursor:pointer;-webkit-user-select:none;user-select:none;background:0 0;border:none;border-radius:6px;flex-shrink:0;justify-content:center;align-items:center;font-size:16px;line-height:1;display:inline-flex}.Gl68cG_modalClose:hover{color:var(--hub-text-primary);background:var(--hub-bg-hover)}.Gl68cG_modalCloseIcon{flex-shrink:0;width:14px;height:14px}.Gl68cG_confirmIconWrap{justify-content:center;padding:2px 0 6px;display:flex}.Gl68cG_confirmIcon{background:var(--hub-brand);border-radius:50%;flex:none;justify-content:center;align-items:center;width:48px;height:48px;display:inline-flex;box-shadow:0 4px 12px #4f6ef747}.Gl68cG_confirmIconDanger{background:var(--hub-danger);box-shadow:0 4px 12px #d1242f4d}.Gl68cG_dangerConfirm{color:#fff;background:var(--hub-danger);border:1px solid var(--hub-danger);cursor:pointer;-webkit-user-select:none;user-select:none;border-radius:6px;flex:none;height:28px;padding:0 14px;font-size:12px;font-weight:600;transition:background-color .12s,border-color .12s}.Gl68cG_dangerConfirm:hover:not(:disabled){background:var(--hub-danger-hover);border-color:var(--hub-danger-hover)}.Gl68cG_dangerConfirm:disabled{opacity:.55;cursor:default}.Gl68cG_confirmPrimary{color:#fff;background:var(--hub-brand);border:1px solid var(--hub-brand);cursor:pointer;-webkit-user-select:none;user-select:none;border-radius:6px;flex:none;height:28px;padding:0 14px;font-size:12px;font-weight:600;transition:filter .12s}.Gl68cG_confirmPrimary:hover:not(:disabled){filter:brightness(1.08)}.Gl68cG_confirmPrimary:disabled{opacity:.55;cursor:default}.Gl68cG_modalDesc{color:var(--hub-text-secondary);font-size:12px;line-height:18px}.Gl68cG_trustHint{color:var(--hub-danger-text);background:var(--hub-danger-tint);border:1px solid var(--hub-danger-border-soft);border-radius:6px;padding:6px 10px;font-size:12px;font-weight:500;line-height:18px}.Gl68cG_cliOnlyHint{color:var(--hub-text-secondary);background:var(--hub-bg-hover);border-radius:6px;padding:6px 10px;font-size:12px;line-height:18px}.Gl68cG_failedCopyHint{color:var(--hub-danger-text);background:var(--hub-danger-tint);border:1px solid var(--hub-danger-border-soft);border-radius:6px;padding:6px 10px;font-size:12px;font-weight:500;line-height:18px}.Gl68cG_modalRow{align-items:baseline;gap:8px;min-width:0;font-size:12px;line-height:18px;display:flex}.Gl68cG_modalLabel{min-width:64px;color:var(--hub-text-tertiary);flex-shrink:0}.Gl68cG_modalValue{text-overflow:ellipsis;white-space:nowrap;min-width:0;color:var(--hub-text-primary);font-weight:500;overflow:hidden}.Gl68cG_modalLink{text-overflow:ellipsis;white-space:nowrap;min-width:0;color:var(--hub-brand);cursor:pointer;-webkit-user-select:none;user-select:none;align-items:center;gap:4px;font-weight:500;text-decoration:none;transition:color .12s;display:inline-flex;overflow:hidden}.Gl68cG_modalLink:hover{color:var(--hub-brand-hover);text-decoration:underline}.Gl68cG_linkIcon{flex-shrink:0}.Gl68cG_modalCmd{color:var(--hub-text-primary);background:var(--hub-bg-2);border:1px solid var(--hub-border-2);cursor:pointer;-webkit-user-select:none;user-select:none;border-radius:6px;justify-content:space-between;align-items:center;gap:8px;padding:6px 6px 6px 10px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;line-height:18px;transition:border-color .12s,background .12s;display:flex}.Gl68cG_modalCmd:hover{border-color:var(--hub-border-ghost);background:var(--hub-bg-3)}.Gl68cG_modalCmdText{text-overflow:ellipsis;white-space:nowrap;min-width:0;overflow:hidden}.Gl68cG_modalCmdCopy{color:var(--hub-brand);cursor:pointer;-webkit-user-select:none;user-select:none;background:0 0;border:none;border-radius:4px;flex-shrink:0;align-items:center;gap:3px;padding:1px 7px;font-family:inherit;font-size:11px;line-height:16px;transition:color .12s,background .12s;display:inline-flex}.Gl68cG_modalCmdCopy:hover{color:var(--hub-brand-hover);background:var(--hub-bg-2)}.Gl68cG_modalActions{justify-content:flex-end;align-items:center;gap:8px;margin-top:2px;display:flex}.Gl68cG_modalBody{flex-direction:column;flex:auto;gap:10px;min-height:0;display:flex;overflow-y:auto}.Gl68cG_toast{z-index:1000;background:var(--hub-btn-fill);color:var(--hub-text-on-fill);pointer-events:none;white-space:nowrap;border:none;border-radius:8px;padding:10px 16px;font-size:12px;font-weight:500;line-height:18px;animation:.22s ease-out Gl68cG_toastIn;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);box-shadow:0 6px 24px #00000047}@keyframes Gl68cG_toastIn{0%{opacity:0;transform:translate(-50%,-44%)}to{opacity:1;transform:translate(-50%,-50%)}}.Gl68cG_toastFail{background:var(--hub-danger);color:#fff;border-color:#ffffff3d}.Gl68cG_queueSection{flex-direction:column;gap:6px;display:flex}.Gl68cG_queueSectionTitle{color:var(--hub-text-secondary);padding:4px 2px 0;font-size:12px;font-weight:600;line-height:18px}.Gl68cG_pendingRowStatus{color:var(--hub-warn);flex-shrink:0;font-weight:500}.Gl68cG_pendingRowActions{flex-shrink:0;gap:8px;margin-left:auto;display:flex}.Gl68cG_queueRow{border:1px solid var(--hub-border-2);background:var(--hub-bg-2);cursor:pointer;-webkit-user-select:none;user-select:none;border-radius:8px;flex-direction:column;gap:5px;padding:8px 10px;font-size:12px;line-height:18px;transition:background .12s;display:flex}.Gl68cG_queueRow:hover{background:var(--hub-brand-tint)}.Gl68cG_queueRowHead{align-items:center;gap:10px;display:flex}.Gl68cG_queueRowTarget{text-overflow:ellipsis;white-space:nowrap;min-width:0;color:var(--hub-text-primary);flex:1;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow:hidden}.Gl68cG_queueRowDesc{color:var(--hub-text-tertiary);-webkit-line-clamp:2;-webkit-box-orient:vertical;display:-webkit-box;overflow:hidden}.Gl68cG_queueRowBody{align-items:center;gap:8px;display:flex}.Gl68cG_queueRowStatus{color:var(--hub-brand);flex-shrink:0;font-weight:500}.Gl68cG_queueRowTrack{flex:1;min-width:0}.Gl68cG_queueRowPct{color:var(--hub-text-tertiary);font-variant-numeric:tabular-nums;flex-shrink:0}.Gl68cG_stripCancel{color:var(--hub-text-secondary);cursor:pointer;-webkit-user-select:none;user-select:none;background:0 0;border:none;border-radius:6px;flex-shrink:0;padding:2px 10px;font-size:12px;line-height:18px;transition:background .12s,color .12s}.Gl68cG_stripCancel:hover{background:var(--hub-danger-tint);color:var(--hub-danger-text)}.Gl68cG_stripCancel:disabled{opacity:.45;cursor:default}.Gl68cG_queuedHint{color:var(--hub-brand);background:var(--hub-brand-tint);border:1px solid var(--hub-brand-border-soft);border-radius:6px;padding:5px 10px;font-size:12px;line-height:18px}.Gl68cG_errorTitle{color:var(--hub-danger-text);font-size:14px;font-weight:600;line-height:20px}.Gl68cG_errorBox{border:1px solid var(--hub-danger-border);background:var(--hub-danger-tint-weak);max-height:72px;color:var(--hub-text-primary);white-space:pre-wrap;word-break:break-word;-webkit-user-select:none;user-select:none;border-radius:6px;margin:0;padding:10px 12px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;line-height:17px;overflow:auto}.Gl68cG_errorCopySoft{color:var(--hub-text-tertiary);cursor:pointer;-webkit-user-select:none;user-select:none;background:0 0;border:none;border-radius:4px;flex-shrink:0;align-items:center;padding:2px 8px;font-size:11px;line-height:16px;transition:color .12s,background .12s;display:inline-flex}.Gl68cG_errorCopySoft:hover{color:var(--hub-text-secondary);background:var(--hub-bg-2)}.Gl68cG_errorHint{color:var(--hub-text-tertiary);font-size:12px;line-height:18px}.Gl68cG_modalCancel,.Gl68cG_modalCopy{color:var(--hub-text-secondary);cursor:pointer;-webkit-user-select:none;user-select:none;background:0 0;border:none;border-radius:6px;padding:5px 14px;font-size:12px;line-height:18px;transition:color .12s,background .12s}.Gl68cG_modalCancel:hover,.Gl68cG_modalCopy:hover{color:var(--hub-text-primary);background:var(--hub-bg-hover)}.Gl68cG_modalInstall{color:var(--hub-text-on-fill);background:var(--hub-btn-fill);cursor:pointer;-webkit-user-select:none;user-select:none;border:none;border-radius:6px;padding:5px 14px;font-size:12px;font-weight:600;line-height:18px;transition:background .12s}.Gl68cG_modalInstall:hover{background:var(--hub-btn-hover)}.Gl68cG_modalCopy:disabled,.Gl68cG_modalInstall:disabled,.Gl68cG_modalCancel:disabled,.Gl68cG_modalClose:disabled,.Gl68cG_uninstallConfirm:disabled{opacity:.55;cursor:not-allowed;pointer-events:none}.Gl68cG_uninstallConfirm{color:#fff;background:var(--hub-danger);cursor:pointer;-webkit-user-select:none;user-select:none;border:none;border-radius:6px;padding:5px 14px;font-size:12px;font-weight:600;line-height:18px;transition:background .12s}.Gl68cG_uninstallConfirm:hover{background:var(--hub-danger-hover)}.Gl68cG_result{text-align:center;flex-direction:column;align-items:center;gap:5px;padding:10px 0 2px;display:flex}.Gl68cG_resultCheck{background:var(--hub-success-tint);width:40px;height:40px;color:var(--hub-success);border-radius:50%;justify-content:center;align-items:center;margin-bottom:3px;display:inline-flex}.Gl68cG_resultCheckIcon{flex-shrink:0;width:20px;height:20px}.Gl68cG_resultTitle{color:var(--hub-text-primary);font-size:13px;font-weight:600;line-height:20px}.Gl68cG_resultDesc{color:var(--hub-text-secondary);font-size:12px;line-height:18px}.Gl68cG_resultRestarting{color:var(--hub-text-tertiary);padding:12px 0 6px;font-size:12px;line-height:18px}.Gl68cG_bundleDeselectedHint{text-align:left;color:var(--hub-warning);padding:12px 0 6px;font-size:12px;line-height:18px}.Gl68cG_restartLater{color:var(--hub-text-secondary);cursor:pointer;-webkit-user-select:none;user-select:none;background:0 0;border:none;border-radius:6px;padding:5px 14px;font-size:12px;line-height:18px;transition:color .12s,background .12s}.Gl68cG_restartLater:hover{color:var(--hub-text-primary);background:var(--hub-bg-hover)}.Gl68cG_restartNow{color:var(--hub-text-on-fill);background:var(--hub-btn-fill);cursor:pointer;-webkit-user-select:none;user-select:none;border:none;border-radius:6px;padding:5px 14px;font-size:12px;font-weight:600;line-height:18px;transition:background .12s}.Gl68cG_restartNow:hover{background:var(--hub-btn-hover)}.Gl68cG_restartNow:disabled{opacity:.55;cursor:not-allowed;pointer-events:none}.Gl68cG_restartNowWarning{color:#fff;background:var(--hub-warning);cursor:pointer;-webkit-user-select:none;user-select:none;border:none;border-radius:6px;padding:5px 14px;font-size:12px;font-weight:600;line-height:18px;transition:background .12s}.Gl68cG_restartNowWarning:hover{background:var(--hub-warning-hover)}.Gl68cG_restartNowWarning:disabled{opacity:.55;cursor:not-allowed;pointer-events:none}.Gl68cG_result .Gl68cG_modalActions{justify-content:center;gap:10px;margin-top:0;padding:6px 0 2px}.Gl68cG_result .Gl68cG_modalActions .Gl68cG_restartLater,.Gl68cG_result .Gl68cG_modalActions .Gl68cG_restartNow,.Gl68cG_result .Gl68cG_modalActions .Gl68cG_restartNowWarning{min-width:100px}.Gl68cG_progress{margin:10px 0 2px}.Gl68cG_progressHead{justify-content:flex-end;align-items:center;margin-bottom:3px;display:flex}.Gl68cG_progressText{color:var(--hub-text-secondary);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;line-height:14px}.Gl68cG_progressTrack{background:var(--hub-border-2);border-radius:2px;height:4px;overflow:hidden}.Gl68cG_progressFill{background:var(--hub-brand);border-radius:2px;height:100%;transition:width .32s}.Gl68cG_progressFillFail{background:var(--hub-danger)}@keyframes Gl68cG_overlayIn{0%{opacity:0}to{opacity:1}}@keyframes Gl68cG_modalIn{0%{opacity:0;transform:translateY(6px)scale(.98)}to{opacity:1;transform:translateY(0)scale(1)}}.Gl68cG_failList{flex-direction:column;gap:12px;padding-right:2px;display:flex}.Gl68cG_failRow{border:1px solid var(--hub-border-2);background:var(--hub-bg-2);border-radius:8px;flex-direction:column;gap:8px;padding:10px 12px;display:flex}.Gl68cG_failHead{align-items:center;gap:8px;min-width:0;display:flex}.Gl68cG_noticeList{flex-direction:column;gap:10px;padding-right:2px;display:flex}.Gl68cG_noticeRow{border:1px solid var(--hub-border-2);background:var(--hub-bg-2);border-radius:8px;flex-direction:column;align-items:stretch;gap:6px;padding:10px 12px;display:flex}.Gl68cG_noticeRowMain{align-items:center;gap:10px;width:100%;min-width:0;display:flex}.Gl68cG_noticeBadgeOk,.Gl68cG_noticeBadgeFail{border-radius:50%;flex-shrink:0;justify-content:center;align-items:center;width:28px;height:28px;display:inline-flex;box-shadow:0 2px 6px #0000002e}.Gl68cG_noticeBadgeOk{background:var(--hub-success)}.Gl68cG_noticeBadgeFail{background:var(--hub-danger)}.Gl68cG_noticeBadgeIcon{flex-shrink:0;width:12px;height:12px}.Gl68cG_noticeMain{flex-direction:column;flex:1;gap:8px;min-width:0;display:flex}.Gl68cG_noticeHead{align-items:center;gap:8px;min-width:0;display:flex}.Gl68cG_noticeTextOk{color:var(--hub-success);flex-shrink:0;font-size:12px;font-weight:600;line-height:18px}.Gl68cG_noticeTextFail{color:var(--hub-danger-text);flex-shrink:0;font-size:12px;font-weight:600;line-height:18px}.Gl68cG_noticeFoot{justify-content:flex-end;align-items:center;display:flex}.Gl68cG_noticeTime{color:var(--hub-text-tertiary);font-variant-numeric:tabular-nums;flex-shrink:0;font-size:11px;line-height:16px}.Gl68cG_noticeRemove{width:22px;height:22px;color:var(--hub-text-tertiary);cursor:pointer;-webkit-user-select:none;user-select:none;background:0 0;border:none;border-radius:5px;flex-shrink:0;justify-content:center;align-items:center;margin-left:auto;transition:color .12s,background .12s;display:inline-flex}.Gl68cG_noticeRemove:hover{color:var(--hub-danger-text);background:var(--hub-danger-tint)}.Gl68cG_noticeRowOk .Gl68cG_noticeRemove{margin-left:0}.Gl68cG_noticeRowOk .Gl68cG_noticeTime{margin-left:auto}.Gl68cG_noticeRowUpdate{cursor:pointer;transition:border-color .12s,background .12s}.Gl68cG_noticeRowUpdate:hover{border-color:var(--hub-brand);background:var(--hub-brand-tint)}.Gl68cG_noticeVersion{color:var(--hub-brand);background:var(--hub-brand-tint);border:1px solid var(--hub-brand-border);font-variant-numeric:tabular-nums;border-radius:5px;flex-shrink:0;padding:0 6px;font-size:11px;font-weight:600;line-height:18px}.Gl68cG_noticeUpdateGo{color:#fff;background:var(--hub-brand);cursor:pointer;-webkit-user-select:none;user-select:none;border:none;border-radius:5px;flex-shrink:0;margin-left:2px;padding:2px 8px;font-size:11px;font-weight:600;line-height:16px;transition:background .12s}.Gl68cG_noticeUpdateGo:hover{background:var(--hub-brand-hover)}.Gl68cG_noticeIgnore{color:var(--hub-text-secondary);border:1px solid var(--hub-border-2);cursor:pointer;-webkit-user-select:none;user-select:none;background:0 0;border-radius:5px;flex-shrink:0;margin-left:2px;padding:1px 8px;font-size:11px;font-weight:500;line-height:16px;transition:color .12s,border-color .12s,background .12s}.Gl68cG_noticeIgnore:hover{color:var(--hub-danger-text);border-color:var(--hub-danger-border);background:var(--hub-danger-tint)}.Gl68cG_failKind{border:1px solid #0000;border-radius:4px;flex-shrink:0;padding:0 6px;font-size:10px;font-weight:500;line-height:16px}.Gl68cG_failKindInstall{color:var(--hub-danger-text);border-color:var(--hub-danger-border);background:var(--hub-danger-tint)}.Gl68cG_failKindUninstall{color:var(--hub-warn);border-color:var(--hub-warn-border);background:var(--hub-warn-tint)}.Gl68cG_failRepo{text-overflow:ellipsis;white-space:nowrap;min-width:0;color:var(--hub-brand);cursor:pointer;-webkit-user-select:none;user-select:none;flex:1;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:18px;text-decoration:none;overflow:hidden}.Gl68cG_failRepo:hover{text-decoration:none}a.Gl68cG_failRepo{color:#2f6feb}.Gl68cG_failRepoLabel{color:var(--hub-text-secondary)}a.Gl68cG_failRepo:hover .Gl68cG_failRepoUrl{text-decoration:underline}.Gl68cG_failCopy{color:var(--hub-text-tertiary);cursor:pointer;-webkit-user-select:none;user-select:none;background:0 0;border:none;border-radius:4px;flex-shrink:0;align-items:center;padding:2px 8px;font-size:11px;line-height:16px;transition:color .12s,background .12s;display:inline-flex}.Gl68cG_failCopy:hover{color:var(--hub-text-secondary);background:var(--hub-bg-2)}.Gl68cG_failEmpty{text-align:center;color:var(--hub-text-tertiary);padding:24px 0;font-size:12px;line-height:18px}.Gl68cG_failClear{color:var(--hub-danger);cursor:pointer;-webkit-user-select:none;user-select:none;background:0 0;border:none;border-radius:6px;padding:5px 14px;font-size:12px;line-height:18px;transition:color .12s,background .12s}.Gl68cG_failClear:hover{color:#fff;background:var(--hub-danger)}.Gl68cG_failBigIssue{box-sizing:border-box;text-align:center;color:#fff;background:var(--hub-danger);border:1px solid var(--hub-danger);cursor:pointer;-webkit-user-select:none;user-select:none;border-radius:8px;width:100%;margin-top:4px;padding:3px 16px;font-size:13px;font-weight:600;line-height:18px;text-decoration:none;transition:background .12s,border-color .12s,box-shadow .12s;display:block}.Gl68cG_failBigIssue:hover{background:var(--hub-danger-hover);border-color:var(--hub-danger-hover);box-shadow:0 3px 10px #d1242f59}.Gl68cG_failKindTitle{text-align:left;color:var(--hub-danger-text);margin-top:10px;font-size:15px;font-weight:700;line-height:22px}.Gl68cG_failReason{white-space:pre-line;text-align:left;color:var(--hub-text-secondary);margin-top:2px;font-size:12.5px;font-weight:400;line-height:19px}.Gl68cG_failPrepareHint{white-space:pre-line;text-align:left;color:var(--hub-warning);background:var(--hub-warning-tint);border:1px solid var(--hub-warning-border);border-radius:6px;margin-top:6px;margin-bottom:12px;padding:8px 12px;font-size:12px;line-height:18px}.Gl68cG_failDiagBtn{box-sizing:border-box;text-align:center;width:100%;color:var(--hub-text-on-fill);background:var(--hub-btn-fill);cursor:pointer;-webkit-user-select:none;user-select:none;border:none;border-radius:8px;margin-top:8px;padding:5px 16px;font-size:13px;font-weight:600;line-height:18px;transition:background .12s,box-shadow .12s;display:block}.Gl68cG_failDiagBtn:hover{background:var(--hub-btn-hover);box-shadow:0 3px 10px #0000001f}.Gl68cG_failMisjudgeLink{color:var(--hub-text-tertiary);cursor:pointer;margin-top:6px;font-size:12px;line-height:18px;text-decoration:underline;display:inline-block}.Gl68cG_failMisjudgeLink:hover{color:var(--hub-text-secondary)}.Gl68cG_failNetworkTarget{word-break:break-all;color:var(--hub-danger);background:var(--hub-danger-tint);border:1px solid var(--hub-danger-border);border-radius:6px;margin-top:6px;padding:8px 12px;font-size:13px;font-weight:700;line-height:20px}.Gl68cG_aboutModal{width:560px;max-width:calc(100vw - 48px)}.Gl68cG_aboutContent{min-height:0;max-height:340px;color:var(--hub-text-secondary);background:var(--hub-bg-2);border:1px solid var(--hub-border-2);border-radius:8px;flex:auto;padding:10px 12px;font-size:12px;line-height:18px;overflow-y:auto}.Gl68cG_aboutContent>:first-child{margin-top:0}.Gl68cG_aboutContent>:last-child{margin-bottom:0}.Gl68cG_aboutContent h2,.Gl68cG_aboutContent h3,.Gl68cG_aboutContent h4,.Gl68cG_aboutContent h5{color:var(--hub-text-primary);margin:10px 0 4px;font-size:13px;font-weight:600;line-height:20px}.Gl68cG_aboutContent h2{font-size:14px}.Gl68cG_aboutContent p{margin:4px 0}.Gl68cG_aboutContent ul,.Gl68cG_aboutContent ol{margin:4px 0;padding-left:18px}.Gl68cG_aboutContent li{margin:2px 0}.Gl68cG_aboutContent code{background:var(--hub-bg-hover);color:var(--hub-text-primary);border-radius:4px;padding:1px 4px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px}.Gl68cG_aboutContent pre{background:var(--hub-bg-1);border:1px solid var(--hub-border-2);border-radius:6px;margin:6px 0;padding:8px 10px;overflow-x:auto}.Gl68cG_aboutContent pre code{background:0 0;border-radius:0;padding:0}.Gl68cG_aboutContent blockquote{border-left:3px solid var(--hub-brand);background:var(--hub-bg-hover);color:var(--hub-text-tertiary);border-radius:0 6px 6px 0;margin:6px 0;padding:2px 10px}.Gl68cG_aboutContent a{color:var(--hub-brand);text-decoration:none}.Gl68cG_aboutContent a:hover{color:var(--hub-brand-hover);text-decoration:underline}.Gl68cG_aboutContent img{border-radius:8px;max-width:100%;max-height:220px;margin:8px auto;display:block;box-shadow:0 2px 8px #0000001f}.Gl68cG_aboutContent img[width=\"100\"]{object-fit:contain;width:100px;height:100px;max-height:100px}.Gl68cG_aboutMeta{color:var(--hub-text-tertiary);font-size:11px;line-height:16px}.Gl68cG_hubUpdateModal{width:620px;max-width:calc(100vw - 48px)}.Gl68cG_hubVersionBar{flex-wrap:wrap;align-items:center;gap:4px 10px;display:flex}.Gl68cG_hubVersionNumber{color:var(--hub-text-primary);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:18px;font-weight:600;line-height:26px}.Gl68cG_hubStateChip{white-space:nowrap;border:1px solid #0000;border-radius:999px;padding:0 8px;font-size:11px;line-height:18px}.Gl68cG_hubStateLatest{color:var(--hub-success);border-color:var(--hub-success-border);background:var(--hub-success-tint)}.Gl68cG_hubStateAvailable{color:var(--hub-warn);border-color:var(--hub-warn-border);background:var(--hub-warn-tint)}.Gl68cG_hubStatePending{color:var(--hub-text-tertiary);border-color:var(--hub-border-2)}.Gl68cG_hubVersionDate{color:var(--hub-text-tertiary);margin-left:auto;font-size:12px;line-height:18px}.Gl68cG_hubUpdateNotes{min-height:0;max-height:300px;color:var(--hub-text-secondary);background:var(--hub-bg-2);border:1px solid var(--hub-border-2);border-radius:8px;flex:auto;padding:10px 12px;font-size:12px;line-height:18px;overflow-y:auto}.Gl68cG_hubUpdateNotes>:first-child{margin-top:0}.Gl68cG_hubUpdateNotes>:last-child{margin-bottom:0}.Gl68cG_hubUpdateNotes h2,.Gl68cG_hubUpdateNotes h3,.Gl68cG_hubUpdateNotes h4,.Gl68cG_hubUpdateNotes h5{color:var(--hub-text-primary);margin:10px 0 4px;font-size:13px;font-weight:600;line-height:20px}.Gl68cG_hubUpdateNotes h2{font-size:14px}.Gl68cG_hubUpdateNotes p{margin:4px 0}.Gl68cG_hubUpdateNotes ul,.Gl68cG_hubUpdateNotes ol{margin:4px 0;padding-left:18px}.Gl68cG_hubUpdateNotes li{margin:2px 0}.Gl68cG_hubUpdateNotes code{background:var(--hub-bg-hover);color:var(--hub-text-primary);border-radius:4px;padding:1px 4px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px}.Gl68cG_hubUpdateNotes pre{background:var(--hub-bg-1);border:1px solid var(--hub-border-2);border-radius:6px;margin:6px 0;padding:8px 10px;overflow-x:auto}.Gl68cG_hubUpdateNotes pre code{background:0 0;border-radius:0;padding:0}.Gl68cG_hubUpdateNotes blockquote{border-left:3px solid var(--hub-brand);background:var(--hub-bg-hover);color:var(--hub-text-tertiary);border-radius:0 6px 6px 0;margin:6px 0;padding:2px 10px}.Gl68cG_hubUpdateNotes a{color:var(--hub-brand);text-decoration:none}.Gl68cG_hubUpdateNotes a:hover{color:var(--hub-brand-hover);text-decoration:underline}.Gl68cG_detailModal{width:580px;max-width:calc(100vw - 48px)}.Gl68cG_detailUpdateHint{color:var(--hub-brand);background:var(--hub-brand-tint);border:1px solid var(--hub-brand-border-soft);border-radius:6px;padding:6px 10px;font-size:12px;line-height:18px}.Gl68cG_detailGrid{flex-direction:column;gap:6px;display:flex}.Gl68cG_detailRow{align-items:baseline;gap:10px;min-width:0;font-size:12px;line-height:20px;display:flex}.Gl68cG_detailLabel{text-align:right;width:76px;color:var(--hub-text-tertiary);flex-shrink:0}.Gl68cG_detailValue{min-width:0;color:var(--hub-text-primary);flex-wrap:wrap;flex:auto;align-items:baseline;gap:4px 6px;font-weight:500;display:flex}.Gl68cG_detailMono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;font-weight:500}.Gl68cG_detailArrow{color:var(--hub-text-tertiary);align-items:baseline;gap:4px;display:inline-flex}.Gl68cG_detailDim{color:var(--hub-text-tertiary);font-size:11px;font-weight:400}.Gl68cG_detailLink{min-width:0;color:var(--hub-brand);cursor:pointer;-webkit-user-select:none;user-select:none;align-items:center;gap:4px;font-weight:500;text-decoration:none;transition:color .12s;display:inline-flex}.Gl68cG_detailLink:hover{color:var(--hub-brand-hover);text-decoration:underline}.Gl68cG_detailStars{color:#b45309;font-weight:600}.Gl68cG_detailPath{min-width:0;color:var(--hub-text-primary);background:var(--hub-bg-2);border:1px solid var(--hub-border-2);border-radius:6px;flex:auto;justify-content:space-between;align-items:center;gap:6px;padding:3px 3px 3px 8px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;line-height:18px;transition:border-color .12s,background .12s;display:flex}.Gl68cG_detailPath:hover{border-color:var(--hub-border-ghost);background:var(--hub-bg-3)}.Gl68cG_detailPathText{text-overflow:ellipsis;white-space:nowrap;cursor:pointer;-webkit-user-select:none;user-select:none;min-width:0;overflow:hidden}.Gl68cG_detailPathActions{flex-shrink:0;align-items:center;gap:4px;display:inline-flex}.Gl68cG_detailPathBtn{width:28px;height:28px;color:var(--hub-brand);background:var(--hub-brand-tint);border:1px solid var(--hub-brand-border-soft);cursor:pointer;-webkit-user-select:none;user-select:none;border-radius:6px;justify-content:center;align-items:center;transition:color .12s,background .12s,border-color .12s;display:inline-flex}.Gl68cG_detailPathBtn svg{width:15px;height:15px}.Gl68cG_detailPathBtn:hover{color:#fff;background:var(--hub-brand);border-color:var(--hub-brand)}.Gl68cG_detailStatusRunning,.Gl68cG_detailStatusPending{border-radius:50%;flex-shrink:0;align-self:center;width:8px;height:8px}.Gl68cG_detailStatusRunning{background:var(--hub-success)}.Gl68cG_detailStatusPending{background:var(--hub-warning)}.Gl68cG_detailStatusText{font-weight:500}.Gl68cG_aiDiagnosticsActions{flex-wrap:wrap;align-items:center;gap:8px;display:flex}.Gl68cG_aiDiagnosticsManualCopy{-webkit-user-select:text;user-select:text;flex-basis:100%;min-width:0}";
 		const tagId$10 = "dsh-plugin/Modal.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId$10) + "]") === null) {
 			const tag = document.createElement("style");
@@ -1007,147 +1090,149 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 			css: css$10
 		});
 		var Modal_module_css_default = {
-			"noticeTime": "Gl68cG_noticeTime",
-			"progress": "Gl68cG_progress",
-			"failKind": "Gl68cG_failKind",
-			"noticeUpdateGo": "Gl68cG_noticeUpdateGo",
-			"resultTitle": "Gl68cG_resultTitle",
-			"dangerConfirm": "Gl68cG_dangerConfirm",
 			"detailLabel": "Gl68cG_detailLabel",
-			"modalClose": "Gl68cG_modalClose",
-			"queueRowDesc": "Gl68cG_queueRowDesc",
-			"resultCheckIcon": "Gl68cG_resultCheckIcon",
-			"progressHead": "Gl68cG_progressHead",
-			"failKindUninstall": "Gl68cG_failKindUninstall",
-			"modal": "Gl68cG_modal",
-			"hubUpdateNotes": "Gl68cG_hubUpdateNotes",
-			"modalTitleBusy": "Gl68cG_modalTitleBusy",
-			"failKindTitle": "Gl68cG_failKindTitle",
-			"progressTrack": "Gl68cG_progressTrack",
-			"noticeBadgeFail": "Gl68cG_noticeBadgeFail",
-			"failPrepareHint": "Gl68cG_failPrepareHint",
-			"hubStateAvailable": "Gl68cG_hubStateAvailable",
-			"resultRestarting": "Gl68cG_resultRestarting",
-			"failEmpty": "Gl68cG_failEmpty",
-			"modalIn": "Gl68cG_modalIn",
-			"noticeList": "Gl68cG_noticeList",
-			"logModal": "Gl68cG_logModal",
-			"hubVersionDate": "Gl68cG_hubVersionDate",
-			"queueRow": "Gl68cG_queueRow",
-			"noticeBadgeIcon": "Gl68cG_noticeBadgeIcon",
-			"modalDesc": "Gl68cG_modalDesc",
-			"detailMono": "Gl68cG_detailMono",
-			"hubVersionBar": "Gl68cG_hubVersionBar",
-			"detailLink": "Gl68cG_detailLink",
-			"aboutContent": "Gl68cG_aboutContent",
-			"noticeHead": "Gl68cG_noticeHead",
-			"modalTitleQueued": "Gl68cG_modalTitleQueued",
-			"progressFill": "Gl68cG_progressFill",
-			"noticeIgnore": "Gl68cG_noticeIgnore",
-			"detailValue": "Gl68cG_detailValue",
-			"modalRow": "Gl68cG_modalRow",
-			"modalHead": "Gl68cG_modalHead",
-			"failNetworkTarget": "Gl68cG_failNetworkTarget",
-			"pendingRowStatus": "Gl68cG_pendingRowStatus",
-			"modalLabel": "Gl68cG_modalLabel",
-			"errorModal": "Gl68cG_errorModal",
-			"detailRow": "Gl68cG_detailRow",
-			"queueRowBody": "Gl68cG_queueRowBody",
-			"hubStateLatest": "Gl68cG_hubStateLatest",
-			"linkIcon": "Gl68cG_linkIcon",
-			"modalLink": "Gl68cG_modalLink",
-			"failedCopyHint": "Gl68cG_failedCopyHint",
-			"detailStatusRunning": "Gl68cG_detailStatusRunning",
-			"bundleDeselectedHint": "Gl68cG_bundleDeselectedHint",
-			"detailModal": "Gl68cG_detailModal",
-			"result": "Gl68cG_result",
-			"restartLater": "Gl68cG_restartLater",
-			"noticeRemove": "Gl68cG_noticeRemove",
-			"queueRowTrack": "Gl68cG_queueRowTrack",
-			"failHead": "Gl68cG_failHead",
-			"detailPathText": "Gl68cG_detailPathText",
-			"detailUpdateHint": "Gl68cG_detailUpdateHint",
-			"failRow": "Gl68cG_failRow",
-			"failDiagBtn": "Gl68cG_failDiagBtn",
-			"errorTitle": "Gl68cG_errorTitle",
-			"trustHint": "Gl68cG_trustHint",
-			"pendingRowActions": "Gl68cG_pendingRowActions",
-			"failReason": "Gl68cG_failReason",
-			"noticeTextFail": "Gl68cG_noticeTextFail",
-			"queuedHint": "Gl68cG_queuedHint",
-			"noticeRowUpdate": "Gl68cG_noticeRowUpdate",
-			"noticeVersion": "Gl68cG_noticeVersion",
-			"noticeRowMain": "Gl68cG_noticeRowMain",
-			"modalCancel": "Gl68cG_modalCancel",
-			"resultDesc": "Gl68cG_resultDesc",
-			"errorBox": "Gl68cG_errorBox",
-			"detailPathBtn": "Gl68cG_detailPathBtn",
-			"failRepo": "Gl68cG_failRepo",
-			"detailStatusPending": "Gl68cG_detailStatusPending",
-			"queueRowStatus": "Gl68cG_queueRowStatus",
-			"hubStatePending": "Gl68cG_hubStatePending",
-			"noticeRow": "Gl68cG_noticeRow",
-			"queueRowTarget": "Gl68cG_queueRowTarget",
-			"toast": "Gl68cG_toast",
-			"modalWide": "Gl68cG_modalWide",
-			"queueSection": "Gl68cG_queueSection",
-			"resultCheck": "Gl68cG_resultCheck",
-			"noticeRowOk": "Gl68cG_noticeRowOk",
-			"uninstallConfirm": "Gl68cG_uninstallConfirm",
-			"failRepoLabel": "Gl68cG_failRepoLabel",
-			"failRepoUrl": "Gl68cG_failRepoUrl",
-			"cliOnlyHint": "Gl68cG_cliOnlyHint",
-			"hubVersionNumber": "Gl68cG_hubVersionNumber",
-			"failCopy": "Gl68cG_failCopy",
-			"modalCmdCopy": "Gl68cG_modalCmdCopy",
-			"toastFail": "Gl68cG_toastFail",
-			"queueSectionTitle": "Gl68cG_queueSectionTitle",
-			"detailStatusText": "Gl68cG_detailStatusText",
-			"restartNowWarning": "Gl68cG_restartNowWarning",
-			"modalCmd": "Gl68cG_modalCmd",
-			"noticeFoot": "Gl68cG_noticeFoot",
-			"detailPath": "Gl68cG_detailPath",
-			"modalCloseIcon": "Gl68cG_modalCloseIcon",
-			"detailDim": "Gl68cG_detailDim",
-			"modalBody": "Gl68cG_modalBody",
-			"noticeTextOk": "Gl68cG_noticeTextOk",
-			"modalCopy": "Gl68cG_modalCopy",
-			"confirmIconDanger": "Gl68cG_confirmIconDanger",
-			"failClear": "Gl68cG_failClear",
-			"confirmIconWrap": "Gl68cG_confirmIconWrap",
-			"progressText": "Gl68cG_progressText",
-			"overlayIn": "Gl68cG_overlayIn",
-			"helpModal": "Gl68cG_helpModal",
-			"modalCmdText": "Gl68cG_modalCmdText",
-			"confirmIcon": "Gl68cG_confirmIcon",
-			"hubStateChip": "Gl68cG_hubStateChip",
-			"detailArrow": "Gl68cG_detailArrow",
-			"detailGrid": "Gl68cG_detailGrid",
-			"detailPathActions": "Gl68cG_detailPathActions",
-			"toastIn": "Gl68cG_toastIn",
-			"hubUpdateModal": "Gl68cG_hubUpdateModal",
-			"modalActions": "Gl68cG_modalActions",
-			"failMisjudgeLink": "Gl68cG_failMisjudgeLink",
-			"failKindInstall": "Gl68cG_failKindInstall",
-			"modalTitle": "Gl68cG_modalTitle",
-			"failBigIssue": "Gl68cG_failBigIssue",
-			"modalValue": "Gl68cG_modalValue",
-			"aboutModal": "Gl68cG_aboutModal",
-			"detailStars": "Gl68cG_detailStars",
-			"errorCopySoft": "Gl68cG_errorCopySoft",
-			"overlay": "Gl68cG_overlay",
-			"queueRowHead": "Gl68cG_queueRowHead",
-			"errorHint": "Gl68cG_errorHint",
-			"restartNow": "Gl68cG_restartNow",
-			"progressFillFail": "Gl68cG_progressFillFail",
-			"modalInstall": "Gl68cG_modalInstall",
 			"queueRowPct": "Gl68cG_queueRowPct",
 			"stripCancel": "Gl68cG_stripCancel",
+			"detailLink": "Gl68cG_detailLink",
+			"detailStatusText": "Gl68cG_detailStatusText",
+			"modalDesc": "Gl68cG_modalDesc",
+			"hubStateChip": "Gl68cG_hubStateChip",
+			"detailPathActions": "Gl68cG_detailPathActions",
+			"resultRestarting": "Gl68cG_resultRestarting",
+			"toastIn": "Gl68cG_toastIn",
+			"restartNowWarning": "Gl68cG_restartNowWarning",
+			"progress": "Gl68cG_progress",
+			"linkIcon": "Gl68cG_linkIcon",
+			"failCopy": "Gl68cG_failCopy",
+			"resultCheck": "Gl68cG_resultCheck",
+			"progressTrack": "Gl68cG_progressTrack",
+			"noticeList": "Gl68cG_noticeList",
+			"noticeTextOk": "Gl68cG_noticeTextOk",
+			"modalValue": "Gl68cG_modalValue",
+			"detailGrid": "Gl68cG_detailGrid",
+			"detailStatusRunning": "Gl68cG_detailStatusRunning",
+			"failKind": "Gl68cG_failKind",
+			"detailModal": "Gl68cG_detailModal",
+			"hubStateLatest": "Gl68cG_hubStateLatest",
+			"resultDesc": "Gl68cG_resultDesc",
+			"failMisjudgeLink": "Gl68cG_failMisjudgeLink",
+			"restartNow": "Gl68cG_restartNow",
+			"modalLink": "Gl68cG_modalLink",
+			"aboutModal": "Gl68cG_aboutModal",
+			"progressText": "Gl68cG_progressText",
+			"noticeBadgeFail": "Gl68cG_noticeBadgeFail",
+			"failedCopyHint": "Gl68cG_failedCopyHint",
+			"hubStatePending": "Gl68cG_hubStatePending",
+			"failKindUninstall": "Gl68cG_failKindUninstall",
+			"failClear": "Gl68cG_failClear",
+			"aiDiagnosticsActions": "Gl68cG_aiDiagnosticsActions",
+			"dangerConfirm": "Gl68cG_dangerConfirm",
+			"hubStateAvailable": "Gl68cG_hubStateAvailable",
+			"result": "Gl68cG_result",
+			"modalCmdText": "Gl68cG_modalCmdText",
+			"failRow": "Gl68cG_failRow",
+			"failBigIssue": "Gl68cG_failBigIssue",
+			"resultTitle": "Gl68cG_resultTitle",
+			"queueRowHead": "Gl68cG_queueRowHead",
+			"modal": "Gl68cG_modal",
+			"queueRowTrack": "Gl68cG_queueRowTrack",
+			"progressHead": "Gl68cG_progressHead",
+			"uninstallConfirm": "Gl68cG_uninstallConfirm",
+			"modalIn": "Gl68cG_modalIn",
+			"progressFillFail": "Gl68cG_progressFillFail",
+			"modalActions": "Gl68cG_modalActions",
+			"noticeUpdateGo": "Gl68cG_noticeUpdateGo",
+			"modalHead": "Gl68cG_modalHead",
+			"modalTitle": "Gl68cG_modalTitle",
+			"detailPathBtn": "Gl68cG_detailPathBtn",
+			"modalCloseIcon": "Gl68cG_modalCloseIcon",
+			"restartLater": "Gl68cG_restartLater",
+			"failNetworkTarget": "Gl68cG_failNetworkTarget",
+			"queueRowStatus": "Gl68cG_queueRowStatus",
+			"errorBox": "Gl68cG_errorBox",
+			"detailMono": "Gl68cG_detailMono",
+			"detailRow": "Gl68cG_detailRow",
 			"noticeBadgeOk": "Gl68cG_noticeBadgeOk",
-			"noticeMain": "Gl68cG_noticeMain",
 			"confirmPrimary": "Gl68cG_confirmPrimary",
+			"noticeBadgeIcon": "Gl68cG_noticeBadgeIcon",
+			"detailPath": "Gl68cG_detailPath",
+			"pendingRowActions": "Gl68cG_pendingRowActions",
+			"hubVersionDate": "Gl68cG_hubVersionDate",
+			"noticeMain": "Gl68cG_noticeMain",
+			"failEmpty": "Gl68cG_failEmpty",
+			"progressFill": "Gl68cG_progressFill",
+			"hubVersionNumber": "Gl68cG_hubVersionNumber",
+			"failDiagBtn": "Gl68cG_failDiagBtn",
+			"cliOnlyHint": "Gl68cG_cliOnlyHint",
+			"confirmIcon": "Gl68cG_confirmIcon",
+			"aboutContent": "Gl68cG_aboutContent",
+			"detailPathText": "Gl68cG_detailPathText",
+			"confirmIconWrap": "Gl68cG_confirmIconWrap",
+			"toastFail": "Gl68cG_toastFail",
+			"noticeRow": "Gl68cG_noticeRow",
+			"modalCmdCopy": "Gl68cG_modalCmdCopy",
+			"modalInstall": "Gl68cG_modalInstall",
+			"queueRow": "Gl68cG_queueRow",
+			"errorHint": "Gl68cG_errorHint",
+			"overlay": "Gl68cG_overlay",
+			"pendingRowStatus": "Gl68cG_pendingRowStatus",
+			"noticeRowMain": "Gl68cG_noticeRowMain",
+			"detailDim": "Gl68cG_detailDim",
+			"noticeTextFail": "Gl68cG_noticeTextFail",
+			"failHead": "Gl68cG_failHead",
+			"failRepoLabel": "Gl68cG_failRepoLabel",
+			"failKindInstall": "Gl68cG_failKindInstall",
 			"failList": "Gl68cG_failList",
-			"aboutMeta": "Gl68cG_aboutMeta"
+			"failKindTitle": "Gl68cG_failKindTitle",
+			"noticeVersion": "Gl68cG_noticeVersion",
+			"aboutMeta": "Gl68cG_aboutMeta",
+			"detailArrow": "Gl68cG_detailArrow",
+			"modalCopy": "Gl68cG_modalCopy",
+			"noticeRowOk": "Gl68cG_noticeRowOk",
+			"errorTitle": "Gl68cG_errorTitle",
+			"noticeTime": "Gl68cG_noticeTime",
+			"toast": "Gl68cG_toast",
+			"queuedHint": "Gl68cG_queuedHint",
+			"detailStatusPending": "Gl68cG_detailStatusPending",
+			"queueSectionTitle": "Gl68cG_queueSectionTitle",
+			"failRepo": "Gl68cG_failRepo",
+			"helpModal": "Gl68cG_helpModal",
+			"modalTitleBusy": "Gl68cG_modalTitleBusy",
+			"overlayIn": "Gl68cG_overlayIn",
+			"noticeFoot": "Gl68cG_noticeFoot",
+			"modalLabel": "Gl68cG_modalLabel",
+			"bundleDeselectedHint": "Gl68cG_bundleDeselectedHint",
+			"hubUpdateNotes": "Gl68cG_hubUpdateNotes",
+			"modalRow": "Gl68cG_modalRow",
+			"logModal": "Gl68cG_logModal",
+			"modalBody": "Gl68cG_modalBody",
+			"modalTitleQueued": "Gl68cG_modalTitleQueued",
+			"modalClose": "Gl68cG_modalClose",
+			"queueSection": "Gl68cG_queueSection",
+			"failPrepareHint": "Gl68cG_failPrepareHint",
+			"detailValue": "Gl68cG_detailValue",
+			"errorCopySoft": "Gl68cG_errorCopySoft",
+			"noticeIgnore": "Gl68cG_noticeIgnore",
+			"modalWide": "Gl68cG_modalWide",
+			"confirmIconDanger": "Gl68cG_confirmIconDanger",
+			"noticeRowUpdate": "Gl68cG_noticeRowUpdate",
+			"failReason": "Gl68cG_failReason",
+			"modalCmd": "Gl68cG_modalCmd",
+			"queueRowDesc": "Gl68cG_queueRowDesc",
+			"noticeHead": "Gl68cG_noticeHead",
+			"resultCheckIcon": "Gl68cG_resultCheckIcon",
+			"failRepoUrl": "Gl68cG_failRepoUrl",
+			"noticeRemove": "Gl68cG_noticeRemove",
+			"hubVersionBar": "Gl68cG_hubVersionBar",
+			"detailUpdateHint": "Gl68cG_detailUpdateHint",
+			"trustHint": "Gl68cG_trustHint",
+			"detailStars": "Gl68cG_detailStars",
+			"errorModal": "Gl68cG_errorModal",
+			"aiDiagnosticsManualCopy": "Gl68cG_aiDiagnosticsManualCopy",
+			"queueRowTarget": "Gl68cG_queueRowTarget",
+			"queueRowBody": "Gl68cG_queueRowBody",
+			"modalCancel": "Gl68cG_modalCancel",
+			"hubUpdateModal": "Gl68cG_hubUpdateModal"
 		};
 		//#endregion
 		//#region src/server/services/install/release-target.ts
@@ -1251,7 +1336,7 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 		* tsdown 构建时用 define 把 __PLUGIN_VERSION__ 替换成 package.json 的版本号；
 		* node --test 直接 import 本模块时该标识符不存在，typeof 守卫缺省为空串。
 		*/
-		const PLUGIN_VERSION = "2.5.3";
+		const PLUGIN_VERSION = "2.6.0";
 		const CATEGORY_ORDER = [
 			"interface",
 			"session",
@@ -2184,7 +2269,7 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 			* registry 真实发布时间下发（同源），据此判断最准。冷却期命中要单列成 `pending` 而不是
 			* 落回「无更新」——回落会让弹窗在本机版本落后时谎称「已是最新」。
 			*/
-			const hubCurrentVersion = "2.5.3";
+			const hubCurrentVersion = "2.6.0";
 			const hubUpdateResult = hubUpdateInfo === null ? {
 				state: "none",
 				target: null
@@ -3599,6 +3684,119 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 			};
 		}
 		//#endregion
+		//#region src/client/logic/ai-diagnostics.ts
+		function aiDiagnosticPrompt(t, options) {
+			const { action, repo, message, env, command, attempts } = options;
+			const kind = classifyFailure(message);
+			const errorCode = coreErrorCode(message);
+			const exitCode = silentExitCodeOf(message) ?? /^\[exit (\d+)\]/m.exec(message)?.[1];
+			const safeCommand = [...attempts ?? [], command].reverse().find((value) => value !== void 0 && /^dsh plugin --profile (?:web|desktop(?:-\d+)?) (?:add|remove) (?:@[\w.-]+\/)?[\w.-]+(?:@[\w.+-]+)?$/.test(value));
+			const context = [
+				repo && /^(?:@[\w.-]+\/|[\w.-]+\/)?[\w.-]+$/.test(repo) ? `Plugin: ${repo}` : "",
+				`Operation: ${action}`,
+				`Diagnosis: ${t(`failKind_${kind}`, { version: "" })}`,
+				errorCode ? `Error code: ${errorCode}` : "",
+				exitCode ? `Process exit code: ${exitCode}` : "",
+				safeCommand ? `Command: ${safeCommand}` : "",
+				`Plugin Hub: ${PLUGIN_VERSION}`
+			];
+			if (env) {
+				for (const [label, value] of [
+					["DSH", env.dshVersion],
+					["Node", env.nodeVersion],
+					["npm", env.npmVersion],
+					["pnpm", env.pnpmVersion],
+					["OS", env.platform],
+					["Architecture", env.arch],
+					["OS release", env.release]
+				]) if (value && /^[\w.+-]{1,40}$/.test(value)) context.push(`${label}: ${value}`);
+			}
+			return [
+				t("aiDiagnosticsPrompt"),
+				"",
+				...context.filter(Boolean)
+			].join("\n");
+		}
+		//#endregion
+		//#region src/client/components/modals/AiDiagnosticsActions.tsx
+		function AiDiagnosticsActions({ t, prompt, hostAi, log, onCopy, onAiDraftOpened }) {
+			const [available, setAvailable] = (0, react.useState)(false);
+			const [opening, setOpening] = (0, react.useState)(false);
+			const [failed, setFailed] = (0, react.useState)(false);
+			const openingRef = (0, react.useRef)(false);
+			const [manualCopy, setManualCopy] = (0, react.useState)(null);
+			(0, react.useEffect)(() => {
+				setAvailable(false);
+				if (!hostAi) return;
+				let revision = 0;
+				const check = () => {
+					const current = ++revision;
+					setAvailable(false);
+					if (!hostAi.connected()) return;
+					hostAi.available().then((ready) => {
+						if (current === revision) setAvailable(ready);
+					});
+				};
+				const unsubscribe = hostAi.subscribe(check);
+				check();
+				return () => {
+					revision++;
+					unsubscribe();
+				};
+			}, [hostAi]);
+			return (0, react.createElement)("div", { className: Modal_module_css_default.aiDiagnosticsActions }, [
+				available && hostAi?.connected() ? (0, react.createElement)("button", {
+					key: "open",
+					type: "button",
+					className: Modal_module_css_default.restartNow,
+					title: t("aiDiagnosticsReview"),
+					disabled: opening,
+					onClick: async () => {
+						if (openingRef.current) return;
+						openingRef.current = true;
+						setOpening(true);
+						setFailed(false);
+						try {
+							if (await hostAi.openDraft(prompt())) onAiDraftOpened?.();
+							else {
+								setAvailable(false);
+								setFailed(true);
+							}
+						} catch {
+							setAvailable(false);
+							setFailed(true);
+						} finally {
+							openingRef.current = false;
+							setOpening(false);
+						}
+					}
+				}, t(opening ? "aiDiagnosticsOpening" : "aiDiagnosticsOpen")) : null,
+				(0, react.createElement)("button", {
+					key: "copy",
+					type: "button",
+					className: available ? Modal_module_css_default.restartLater : Modal_module_css_default.restartNow,
+					onClick: async () => {
+						const text = log();
+						setManualCopy(await onCopy(text) ? null : text);
+					}
+				}, t("aiDiagnosticsCopy")),
+				manualCopy !== null ? (0, react.createElement)("textarea", {
+					key: "manualCopy",
+					className: Modal_module_css_default.aiDiagnosticsManualCopy,
+					"aria-label": t("aiDiagnosticsManualCopy"),
+					readOnly: true,
+					rows: 4,
+					value: manualCopy,
+					onFocus: (event) => event.currentTarget.select()
+				}) : null,
+				failed ? (0, react.createElement)("div", {
+					key: "error",
+					role: "status",
+					className: Modal_module_css_default.failPrepareHint
+				}, t("aiDiagnosticsUnavailable")) : null
+			]);
+		}
+		//#endregion
 		//#region src/client/components/ui/icons.tsx
 		/**
 		* DSH Plugin Hub — the community plugin marketplace for DeepSeek Harness.
@@ -4254,7 +4452,7 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 			}, busy ? task && task.status === "pending" ? t("queuedUninstallTitle") : t("uninstalling") : t("uninstallConfirm"))))));
 		}
 		/** 安装/更新/卸载失败弹窗：标题、徽标、提示文案与 issue 正文都按传入的动作取词。 */
-		function ErrorModal({ message, repo, action, command, attempts, t, env, onCopy, onClose, onRunDiagnostics }) {
+		function ErrorModal({ message, repo, action, command, attempts, t, env, onCopy, onClose, onRunDiagnostics, hostAi, onAiDraftOpened }) {
 			const failureKind = classifyFailure(message);
 			const silentCode = failureKind === "hub" && !desktopCliFallbackOf(message) ? silentExitCodeOf(message) : null;
 			const actionWord = t(action === "uninstall" ? "actionUninstall" : action === "update" ? "actionUpdate" : "actionInstall");
@@ -4287,10 +4485,7 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 					rel: "noopener noreferrer",
 					title: url
 				}, (0, react.createElement)("span", { className: Modal_module_css_default.failRepoLabel }, `${t("detailTitle")} · `), (0, react.createElement)("span", { className: Modal_module_css_default.failRepoUrl }, url.replace(/^https?:\/\//, "").split("?")[0]));
-			})() : null, (0, react.createElement)("button", {
-				className: Modal_module_css_default.errorCopySoft,
-				onClick: () => onCopy(copyText)
-			}, t("errorCopy"))), (0, react.createElement)("pre", { className: Modal_module_css_default.errorBox }, displayMessage), (0, react.createElement)("div", { className: Modal_module_css_default.failKindTitle }, silentCode !== null ? t("failSilentExitTitle") : t(`failKind_${failureKind}`, failureKind === "hostIncompatible" ? { version: /incompatible with dsh\s+([^\s:;,]+)/i.exec(message)?.[1] ?? "" } : void 0)), failureKind === "hostIncompatible" || silentCode !== null ? null : (0, react.createElement)("div", { className: Modal_module_css_default.failReason }, t(`failReason_${failureKind}`)), failureKind === "npmTooOld" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t(npmVersion ? "failNpmTooLowV" : "failNpmTooLow", npmVersion ? { v: npmVersion } : void 0)) : failureKind === "dshMissing" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failDshMissingHint")) : failureKind === "gitMissing" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failGitMissingHint")) : failureKind === "pnpmMissing" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failPnpmMissingHint")) : failureKind === "pnpmBroken" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failPnpmBrokenHint")) : failureKind === "npmMissing" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failNpmMissingHint")) : failureKind === "buildToolchainMissing" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failBuildToolchainHint")) : failureKind === "pnpmWorkspace" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failPnpmWorkspaceHint")) : failureKind === "pnpmModulesMismatch" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failPnpmModulesMismatchHint")) : failureKind === "pnpmStore" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failPnpmStoreHint")) : failureKind === "pnpmPolicy" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t(pnpmPolicyHintOf(message), pnpmPolicyHintParams(message))) : failureKind === "pnpmUnusedPatch" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failPnpmUnusedPatchHint")) : failureKind === "profileYamlCorrupted" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failProfileYamlHint")) : failureKind === "profileLocalBuild" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failProfileLocalBuildHint")) : failureKind === "profileBadAllowBuilds" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failProfileBadAllowBuildsHint")) : failureKind === "profileState" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failProfileStateHint")) : failureKind === "nodeEngine" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failNodeEngineHint")) : failureKind === "pnpmMissingDep" ? (0, react.createElement)("div", null, [(() => {
+			})() : null), (0, react.createElement)("pre", { className: Modal_module_css_default.errorBox }, displayMessage), (0, react.createElement)("div", { className: Modal_module_css_default.failKindTitle }, silentCode !== null ? t("failSilentExitTitle") : t(`failKind_${failureKind}`, failureKind === "hostIncompatible" ? { version: /incompatible with dsh\s+([^\s:;,]+)/i.exec(message)?.[1] ?? "" } : void 0)), failureKind === "hostIncompatible" || silentCode !== null ? null : (0, react.createElement)("div", { className: Modal_module_css_default.failReason }, t(`failReason_${failureKind}`)), failureKind === "npmTooOld" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t(npmVersion ? "failNpmTooLowV" : "failNpmTooLow", npmVersion ? { v: npmVersion } : void 0)) : failureKind === "dshMissing" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failDshMissingHint")) : failureKind === "gitMissing" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failGitMissingHint")) : failureKind === "pnpmMissing" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failPnpmMissingHint")) : failureKind === "pnpmBroken" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failPnpmBrokenHint")) : failureKind === "npmMissing" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failNpmMissingHint")) : failureKind === "buildToolchainMissing" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failBuildToolchainHint")) : failureKind === "pnpmWorkspace" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failPnpmWorkspaceHint")) : failureKind === "pnpmModulesMismatch" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failPnpmModulesMismatchHint")) : failureKind === "pnpmStore" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failPnpmStoreHint")) : failureKind === "pnpmPolicy" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t(pnpmPolicyHintOf(message), pnpmPolicyHintParams(message))) : failureKind === "pnpmUnusedPatch" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failPnpmUnusedPatchHint")) : failureKind === "profileYamlCorrupted" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failProfileYamlHint")) : failureKind === "profileLocalBuild" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failProfileLocalBuildHint")) : failureKind === "profileBadAllowBuilds" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failProfileBadAllowBuildsHint")) : failureKind === "profileState" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failProfileStateHint")) : failureKind === "nodeEngine" ? (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t("failNodeEngineHint")) : failureKind === "pnpmMissingDep" ? (0, react.createElement)("div", null, [(() => {
 				const pkg = missingRegistryPackageOf(message);
 				return pkg ? (0, react.createElement)("div", { className: Modal_module_css_default.failNetworkTarget }, t("failPnpmMissingDepTarget", { pkg })) : null;
 			})(), (0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, t(registryMissingHintOf(message)))]) : failureKind === "pluginMissingDep" ? (0, react.createElement)("div", null, [
@@ -4423,7 +4618,21 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 					rel: "noopener noreferrer"
 				}, t("failHubIssueBig"));
 				return (0, react.createElement)("div", null, [(0, react.createElement)("div", { className: Modal_module_css_default.failPrepareHint }, silentCode === null ? t("failUnclassifiedHint", { action: actionWord }) : t("failSilentExitHint", { code: silentCode })), silentCode === null ? report : (0, react.createElement)("details", null, [(0, react.createElement)("summary", null, t("failSilentExitEscalate")), report])]);
-			})()), (0, react.createElement)("div", { className: Modal_module_css_default.modalActions }, (0, react.createElement)("button", {
+			})()), (0, react.createElement)("div", { className: Modal_module_css_default.modalActions }, (0, react.createElement)(AiDiagnosticsActions, {
+				t,
+				hostAi,
+				onCopy,
+				onAiDraftOpened,
+				log: () => copyText,
+				prompt: () => aiDiagnosticPrompt(t, {
+					message,
+					action,
+					repo,
+					env,
+					command,
+					attempts
+				})
+			}), (0, react.createElement)("button", {
 				className: Modal_module_css_default.restartLater,
 				onClick: onClose
 			}, t("errorClose"))))));
@@ -4871,7 +5080,7 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 				strokeLinecap: "round"
 			}));
 		}
-		function NotificationsModal({ records, tasks, pendingRestarts, t, env, onClose, onCopy, onClear, onRemove, onUpdate, onIgnoreUpdate, cancelTask, restarting, onRestart, onRunDiagnostics, resolveRepo }) {
+		function NotificationsModal({ records, tasks, pendingRestarts, t, env, onClose, onCopy, hostAi, onAiDraftOpened, onClear, onRemove, onUpdate, onIgnoreUpdate, cancelTask, restarting, onRestart, onRunDiagnostics, resolveRepo }) {
 			const [confirmClear, setConfirmClear] = (0, react.useState)(false);
 			const [confirmRemoveId, setConfirmRemoveId] = (0, react.useState)(null);
 			return (0, react.createElement)("div", {
@@ -4947,10 +5156,7 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 				})() : (0, react.createElement)("span", {
 					className: Modal_module_css_default.failRepo,
 					title: r.repo
-				}, r.repo) : null, !r.ok && (0, react.createElement)("button", {
-					className: Modal_module_css_default.failCopy,
-					onClick: () => onCopy(formatFailureMessage(r.message))
-				}, t("failCopy")), r.ok ? (0, react.createElement)("span", {
+				}, r.repo) : null, r.ok ? (0, react.createElement)("span", {
 					className: Modal_module_css_default.noticeTime,
 					title: new Date(r.at).toLocaleString()
 				}, fmtTime(r.at)) : null, isUpdate ? (0, react.createElement)("button", {
@@ -4973,7 +5179,25 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 						e.stopPropagation();
 						setConfirmRemoveId(r.id);
 					}
-				}, (0, react.createElement)(CloseIcon))), !r.ok && (() => {
+				}, (0, react.createElement)(CloseIcon))), !r.ok && (0, react.createElement)(AiDiagnosticsActions, {
+					t,
+					hostAi,
+					onCopy,
+					onAiDraftOpened,
+					log: () => [
+						r.command,
+						...r.attempts ?? [],
+						formatFailureMessage(r.message)
+					].filter(Boolean).join("\n"),
+					prompt: () => aiDiagnosticPrompt(t, {
+						action: actionOfRecord(r),
+						repo: shownRepo || r.repo,
+						message: r.message,
+						env,
+						command: r.command,
+						attempts: r.attempts
+					})
+				}), !r.ok && (() => {
 					const k = classifyFailure(r.message);
 					const silentExit = k === "hub" && !desktopCliFallbackOf(r.message) && silentExitCodeOf(r.message) !== null;
 					return (0, react.createElement)("div", null, [(0, react.createElement)("div", { className: Modal_module_css_default.failKindTitle }, silentExit ? t("failSilentExitTitle") : t(`failKind_${k}`, k === "hostIncompatible" ? { version: /incompatible with dsh\s+([^\s:;,]+)/i.exec(r.message ?? "")?.[1] ?? "" } : void 0)), k === "hostIncompatible" || silentExit ? null : (0, react.createElement)("div", { className: Modal_module_css_default.failReason }, t(`failReason_${k}`))]);
@@ -5342,42 +5566,42 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 			css: css$9
 		});
 		var List_module_css_default = {
-			"state": "QZWcdG_state",
-			"date": "QZWcdG_date",
-			"stateActions": "QZWcdG_stateActions",
-			"categoryBadge": "QZWcdG_categoryBadge",
-			"body": "QZWcdG_body",
-			"stats": "QZWcdG_stats",
-			"verified": "QZWcdG_verified",
-			"installBtn": "QZWcdG_installBtn",
-			"installBtnUpdate": "QZWcdG_installBtnUpdate",
-			"detailBtn": "QZWcdG_detailBtn",
-			"cardSide": "QZWcdG_cardSide",
-			"cardMain": "QZWcdG_cardMain",
-			"actions": "QZWcdG_actions",
-			"stateDesc": "QZWcdG_stateDesc",
-			"footLink": "QZWcdG_footLink",
-			"installBtnCopied": "QZWcdG_installBtnCopied",
-			"stateTitle": "QZWcdG_stateTitle",
-			"diagBtn": "QZWcdG_diagBtn",
-			"card": "QZWcdG_card",
-			"fork": "QZWcdG_fork",
-			"installBtnInstalled": "QZWcdG_installBtnInstalled",
-			"desc": "QZWcdG_desc",
-			"retryBtn": "QZWcdG_retryBtn",
-			"cardTitle": "QZWcdG_cardTitle",
-			"star": "QZWcdG_star",
-			"cardBadgeRow": "QZWcdG_cardBadgeRow",
-			"updateBadge": "QZWcdG_updateBadge",
-			"list": "QZWcdG_list",
 			"topics": "QZWcdG_topics",
-			"versionBadge": "QZWcdG_versionBadge",
-			"topic": "QZWcdG_topic",
-			"cardTitleRow": "QZWcdG_cardTitleRow",
-			"moreSentinel": "QZWcdG_moreSentinel",
+			"cardMain": "QZWcdG_cardMain",
+			"star": "QZWcdG_star",
+			"updateBadge": "QZWcdG_updateBadge",
+			"stateTitle": "QZWcdG_stateTitle",
 			"footer": "QZWcdG_footer",
+			"footLink": "QZWcdG_footLink",
+			"state": "QZWcdG_state",
+			"retryBtn": "QZWcdG_retryBtn",
+			"cardSide": "QZWcdG_cardSide",
+			"moreSentinel": "QZWcdG_moreSentinel",
+			"fork": "QZWcdG_fork",
+			"card": "QZWcdG_card",
 			"authorBadge": "QZWcdG_authorBadge",
-			"uninstallBtn": "QZWcdG_uninstallBtn"
+			"actions": "QZWcdG_actions",
+			"cardBadgeRow": "QZWcdG_cardBadgeRow",
+			"cardTitle": "QZWcdG_cardTitle",
+			"categoryBadge": "QZWcdG_categoryBadge",
+			"date": "QZWcdG_date",
+			"installBtn": "QZWcdG_installBtn",
+			"diagBtn": "QZWcdG_diagBtn",
+			"stats": "QZWcdG_stats",
+			"body": "QZWcdG_body",
+			"cardTitleRow": "QZWcdG_cardTitleRow",
+			"installBtnUpdate": "QZWcdG_installBtnUpdate",
+			"topic": "QZWcdG_topic",
+			"uninstallBtn": "QZWcdG_uninstallBtn",
+			"verified": "QZWcdG_verified",
+			"installBtnCopied": "QZWcdG_installBtnCopied",
+			"stateDesc": "QZWcdG_stateDesc",
+			"stateActions": "QZWcdG_stateActions",
+			"desc": "QZWcdG_desc",
+			"detailBtn": "QZWcdG_detailBtn",
+			"list": "QZWcdG_list",
+			"versionBadge": "QZWcdG_versionBadge",
+			"installBtnInstalled": "QZWcdG_installBtnInstalled"
 		};
 		//#endregion
 		//#region src/client/hooks/useIncrementalList.ts
@@ -5598,16 +5822,16 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 			css: css$8
 		});
 		var SectionTabs_module_css_default = {
-			"root": "ubOtda_root",
-			"noticeBtn": "ubOtda_noticeBtn",
-			"tabIcon": "ubOtda_tabIcon",
-			"tabActive": "ubOtda_tabActive",
-			"noticeCount": "ubOtda_noticeCount",
-			"tab": "ubOtda_tab",
-			"tabCount": "ubOtda_tabCount",
 			"tabLabel": "ubOtda_tabLabel",
-			"noticeIcon": "ubOtda_noticeIcon",
-			"tabCountActive": "ubOtda_tabCountActive"
+			"root": "ubOtda_root",
+			"tabIcon": "ubOtda_tabIcon",
+			"noticeBtn": "ubOtda_noticeBtn",
+			"noticeCount": "ubOtda_noticeCount",
+			"tabActive": "ubOtda_tabActive",
+			"tabCount": "ubOtda_tabCount",
+			"tabCountActive": "ubOtda_tabCountActive",
+			"tab": "ubOtda_tab",
+			"noticeIcon": "ubOtda_noticeIcon"
 		};
 		//#endregion
 		//#region src/client/components/layout/SectionTabs.tsx
@@ -5683,46 +5907,46 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 			css: css$7
 		});
 		var InstalledView_module_css_default = {
-			"statusInactive": "e-QETW_statusInactive",
-			"rowFork": "e-QETW_rowFork",
-			"segGroup": "e-QETW_segGroup",
-			"rowMeta": "e-QETW_rowMeta",
-			"rowActionLine": "e-QETW_rowActionLine",
-			"rowTitle": "e-QETW_rowTitle",
-			"rowDetail": "e-QETW_rowDetail",
-			"exampleRow": "e-QETW_exampleRow",
-			"segBtnActive": "e-QETW_segBtnActive",
-			"rowRestart": "e-QETW_rowRestart",
-			"rowUpdate": "e-QETW_rowUpdate",
-			"updateBadge": "e-QETW_updateBadge",
-			"root": "e-QETW_root",
-			"statusDot": "e-QETW_statusDot",
-			"rowUninstall": "e-QETW_rowUninstall",
-			"segBtn": "e-QETW_segBtn",
-			"rowTitleLine": "e-QETW_rowTitleLine",
-			"searchInput": "e-QETW_searchInput",
-			"statusPending": "e-QETW_statusPending",
-			"exampleBadge": "e-QETW_exampleBadge",
-			"list": "e-QETW_list",
-			"rowCategory": "e-QETW_rowCategory",
-			"rowMain": "e-QETW_rowMain",
-			"emptyTitle": "e-QETW_emptyTitle",
-			"rowStats": "e-QETW_rowStats",
-			"empty": "e-QETW_empty",
-			"rowStar": "e-QETW_rowStar",
-			"rowSourceTag": "e-QETW_rowSourceTag",
-			"searchWrap": "e-QETW_searchWrap",
-			"rowSourceTagHub": "e-QETW_rowSourceTagHub",
-			"rowActions": "e-QETW_rowActions",
-			"versionBadge": "e-QETW_versionBadge",
-			"segRow": "e-QETW_segRow",
-			"segLabel": "e-QETW_segLabel",
-			"emptyDesc": "e-QETW_emptyDesc",
-			"rowRepo": "e-QETW_rowRepo",
 			"toolbar": "e-QETW_toolbar",
-			"rowDesc": "e-QETW_rowDesc",
+			"emptyTitle": "e-QETW_emptyTitle",
 			"row": "e-QETW_row",
-			"rowSourceTagManual": "e-QETW_rowSourceTagManual"
+			"rowSourceTag": "e-QETW_rowSourceTag",
+			"rowSourceTagHub": "e-QETW_rowSourceTagHub",
+			"segBtn": "e-QETW_segBtn",
+			"segLabel": "e-QETW_segLabel",
+			"rowTitleLine": "e-QETW_rowTitleLine",
+			"rowDetail": "e-QETW_rowDetail",
+			"rowUninstall": "e-QETW_rowUninstall",
+			"rowMeta": "e-QETW_rowMeta",
+			"root": "e-QETW_root",
+			"rowMain": "e-QETW_rowMain",
+			"list": "e-QETW_list",
+			"statusPending": "e-QETW_statusPending",
+			"rowRestart": "e-QETW_rowRestart",
+			"statusDot": "e-QETW_statusDot",
+			"segGroup": "e-QETW_segGroup",
+			"updateBadge": "e-QETW_updateBadge",
+			"rowActions": "e-QETW_rowActions",
+			"searchInput": "e-QETW_searchInput",
+			"rowActionLine": "e-QETW_rowActionLine",
+			"rowUpdate": "e-QETW_rowUpdate",
+			"rowTitle": "e-QETW_rowTitle",
+			"segBtnActive": "e-QETW_segBtnActive",
+			"rowFork": "e-QETW_rowFork",
+			"rowStats": "e-QETW_rowStats",
+			"statusInactive": "e-QETW_statusInactive",
+			"versionBadge": "e-QETW_versionBadge",
+			"emptyDesc": "e-QETW_emptyDesc",
+			"rowSourceTagManual": "e-QETW_rowSourceTagManual",
+			"exampleRow": "e-QETW_exampleRow",
+			"segRow": "e-QETW_segRow",
+			"searchWrap": "e-QETW_searchWrap",
+			"empty": "e-QETW_empty",
+			"rowDesc": "e-QETW_rowDesc",
+			"exampleBadge": "e-QETW_exampleBadge",
+			"rowRepo": "e-QETW_rowRepo",
+			"rowCategory": "e-QETW_rowCategory",
+			"rowStar": "e-QETW_rowStar"
 		};
 		//#endregion
 		//#region src/client/components/views/InstalledView.tsx
@@ -5991,27 +6215,27 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 			css: css$6
 		});
 		var CustomInstallView_module_css_default = {
-			"installCard": "X0D0ca_installCard",
-			"helpNote": "X0D0ca_helpNote",
-			"installRow": "X0D0ca_installRow",
+			"channelOffBtn": "X0D0ca_channelOffBtn",
+			"installExample": "X0D0ca_installExample",
+			"installError": "X0D0ca_installError",
+			"installHelpBtn": "X0D0ca_installHelpBtn",
 			"installBtn": "X0D0ca_installBtn",
 			"installCardHead": "X0D0ca_installCardHead",
-			"installInputError": "X0D0ca_installInputError",
-			"installHelpBtn": "X0D0ca_installHelpBtn",
-			"root": "X0D0ca_root",
+			"installCards": "X0D0ca_installCards",
 			"installInput": "X0D0ca_installInput",
 			"desc": "X0D0ca_desc",
+			"installRow": "X0D0ca_installRow",
 			"installLabel": "X0D0ca_installLabel",
-			"installExample": "X0D0ca_installExample",
-			"installCards": "X0D0ca_installCards",
-			"installCardDisabled": "X0D0ca_installCardDisabled",
-			"channelOffText": "X0D0ca_channelOffText",
-			"channelOffBtn": "X0D0ca_channelOffBtn",
-			"installError": "X0D0ca_installError",
-			"helpBody": "X0D0ca_helpBody",
-			"helpLine": "X0D0ca_helpLine",
 			"helpCmd": "X0D0ca_helpCmd",
-			"channelOff": "X0D0ca_channelOff"
+			"installCardDisabled": "X0D0ca_installCardDisabled",
+			"channelOff": "X0D0ca_channelOff",
+			"root": "X0D0ca_root",
+			"helpLine": "X0D0ca_helpLine",
+			"helpNote": "X0D0ca_helpNote",
+			"installCard": "X0D0ca_installCard",
+			"channelOffText": "X0D0ca_channelOffText",
+			"helpBody": "X0D0ca_helpBody",
+			"installInputError": "X0D0ca_installInputError"
 		};
 		//#endregion
 		//#region src/client/components/views/CustomInstallView.tsx
@@ -6167,30 +6391,30 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 			css: css$5
 		});
 		var SettingsView_module_css_default = {
-			"settingLabel": "_6ABNpq_settingLabel",
-			"textInput": "_6ABNpq_textInput",
-			"settingTitle": "_6ABNpq_settingTitle",
-			"pageHeader": "_6ABNpq_pageHeader",
-			"settingRowStack": "_6ABNpq_settingRowStack",
-			"pageDesc": "_6ABNpq_pageDesc",
-			"navItem": "_6ABNpq_navItem",
-			"resetBtn": "_6ABNpq_resetBtn",
-			"proxyHintOk": "_6ABNpq_proxyHintOk",
-			"proxyHint": "_6ABNpq_proxyHint",
-			"proxyHintFail": "_6ABNpq_proxyHintFail",
 			"settingControlStack": "_6ABNpq_settingControlStack",
-			"controlDropdown": "_6ABNpq_controlDropdown",
-			"navIcon": "_6ABNpq_navIcon",
-			"settingRow": "_6ABNpq_settingRow",
-			"settingDesc": "_6ABNpq_settingDesc",
-			"navItemActive": "_6ABNpq_navItemActive",
-			"sidebar": "_6ABNpq_sidebar",
-			"content": "_6ABNpq_content",
-			"pageTitle": "_6ABNpq_pageTitle",
 			"settingControl": "_6ABNpq_settingControl",
+			"textInput": "_6ABNpq_textInput",
+			"navItemActive": "_6ABNpq_navItemActive",
+			"settingLabel": "_6ABNpq_settingLabel",
+			"settingRowStack": "_6ABNpq_settingRowStack",
+			"settingTitle": "_6ABNpq_settingTitle",
+			"proxyHint": "_6ABNpq_proxyHint",
+			"proxyHintOk": "_6ABNpq_proxyHintOk",
+			"controlDropdown": "_6ABNpq_controlDropdown",
 			"proxyControl": "_6ABNpq_proxyControl",
+			"settingDesc": "_6ABNpq_settingDesc",
+			"root": "_6ABNpq_root",
+			"content": "_6ABNpq_content",
+			"settingRow": "_6ABNpq_settingRow",
+			"pageTitle": "_6ABNpq_pageTitle",
+			"proxyHintFail": "_6ABNpq_proxyHintFail",
+			"pageHeader": "_6ABNpq_pageHeader",
+			"resetBtn": "_6ABNpq_resetBtn",
 			"card": "_6ABNpq_card",
-			"root": "_6ABNpq_root"
+			"sidebar": "_6ABNpq_sidebar",
+			"navItem": "_6ABNpq_navItem",
+			"navIcon": "_6ABNpq_navIcon",
+			"pageDesc": "_6ABNpq_pageDesc"
 		};
 		//#endregion
 		//#region \0dsh-css:src/client/styles/Dropdown.module.css.mjs
@@ -6210,17 +6434,17 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 		});
 		var Dropdown_module_css_default = {
 			"dropdownLabel": "C701JW_dropdownLabel",
-			"dropdownCount": "C701JW_dropdownCount",
-			"dropdownFill": "C701JW_dropdownFill",
-			"dropdown": "C701JW_dropdown",
-			"dropdownBtn": "C701JW_dropdownBtn",
 			"dropdownPanel": "C701JW_dropdownPanel",
-			"dropdownArrow": "C701JW_dropdownArrow",
-			"dropdownItemLabel": "C701JW_dropdownItemLabel",
-			"dropdownArrowOpen": "C701JW_dropdownArrowOpen",
-			"dropdownItemActive": "C701JW_dropdownItemActive",
+			"dropdown": "C701JW_dropdown",
 			"dropdownItem": "C701JW_dropdownItem",
-			"dropdownCountActive": "C701JW_dropdownCountActive"
+			"dropdownItemActive": "C701JW_dropdownItemActive",
+			"dropdownArrowOpen": "C701JW_dropdownArrowOpen",
+			"dropdownBtn": "C701JW_dropdownBtn",
+			"dropdownItemLabel": "C701JW_dropdownItemLabel",
+			"dropdownCountActive": "C701JW_dropdownCountActive",
+			"dropdownArrow": "C701JW_dropdownArrow",
+			"dropdownFill": "C701JW_dropdownFill",
+			"dropdownCount": "C701JW_dropdownCount"
 		};
 		//#endregion
 		//#region \0dsh-css:src/client/styles/Toggle.module.css.mjs
@@ -6338,29 +6562,29 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 			css: css$2
 		});
 		var DiagnosticsView_module_css_default = {
-			"envRow": "fIDyIa_envRow",
-			"envLabel": "fIDyIa_envLabel",
-			"badgeIdle": "fIDyIa_badgeIdle",
-			"summaryRunning": "fIDyIa_summaryRunning",
-			"runBtn": "fIDyIa_runBtn",
 			"panel": "fIDyIa_panel",
-			"envCopyBtn": "fIDyIa_envCopyBtn",
-			"envTitle": "fIDyIa_envTitle",
-			"headHint": "fIDyIa_headHint",
-			"badgeRunning": "fIDyIa_badgeRunning",
-			"display": "fIDyIa_display",
-			"summaryOk": "fIDyIa_summaryOk",
 			"row": "fIDyIa_row",
-			"meta": "fIDyIa_meta",
-			"diagPulse": "fIDyIa_diagPulse",
-			"badge": "fIDyIa_badge",
-			"head": "fIDyIa_head",
 			"name": "fIDyIa_name",
-			"envDesc": "fIDyIa_envDesc",
 			"badgeOk": "fIDyIa_badgeOk",
 			"summaryFail": "fIDyIa_summaryFail",
+			"summaryRunning": "fIDyIa_summaryRunning",
+			"envCopyBtn": "fIDyIa_envCopyBtn",
+			"badgeRunning": "fIDyIa_badgeRunning",
+			"head": "fIDyIa_head",
 			"badgeFail": "fIDyIa_badgeFail",
-			"summary": "fIDyIa_summary"
+			"meta": "fIDyIa_meta",
+			"envRow": "fIDyIa_envRow",
+			"runBtn": "fIDyIa_runBtn",
+			"envDesc": "fIDyIa_envDesc",
+			"summaryOk": "fIDyIa_summaryOk",
+			"display": "fIDyIa_display",
+			"envLabel": "fIDyIa_envLabel",
+			"badge": "fIDyIa_badge",
+			"diagPulse": "fIDyIa_diagPulse",
+			"badgeIdle": "fIDyIa_badgeIdle",
+			"summary": "fIDyIa_summary",
+			"envTitle": "fIDyIa_envTitle",
+			"headHint": "fIDyIa_headHint"
 		};
 		//#endregion
 		//#region src/client/components/views/DiagnosticsView.tsx
@@ -6536,57 +6760,57 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 			css: css$1
 		});
 		var LogsView_module_css_default = {
-			"footCount": "_8_uYZG_footCount",
-			"catInstall": "_8_uYZG_catInstall",
-			"linkBtn": "_8_uYZG_linkBtn",
-			"btn": "_8_uYZG_btn",
-			"searchInput": "_8_uYZG_searchInput",
-			"footPath": "_8_uYZG_footPath",
-			"message": "_8_uYZG_message",
-			"badgeInfo": "_8_uYZG_badgeInfo",
-			"list": "_8_uYZG_list",
-			"pathText": "_8_uYZG_pathText",
-			"filterChipActive": "_8_uYZG_filterChipActive",
-			"badgeError": "_8_uYZG_badgeError",
-			"catBadge": "_8_uYZG_catBadge",
-			"catUpdate": "_8_uYZG_catUpdate",
-			"headActions": "_8_uYZG_headActions",
-			"catUninstall": "_8_uYZG_catUninstall",
-			"badge": "_8_uYZG_badge",
-			"pathDialogReset": "_8_uYZG_pathDialogReset",
-			"filterBar": "_8_uYZG_filterBar",
-			"head": "_8_uYZG_head",
-			"foot": "_8_uYZG_foot",
-			"event": "_8_uYZG_event",
-			"moreEnd": "_8_uYZG_moreEnd",
-			"catSettings": "_8_uYZG_catSettings",
-			"pathLabel": "_8_uYZG_pathLabel",
-			"footFail": "_8_uYZG_footFail",
-			"pathDialogFoot": "_8_uYZG_pathDialogFoot",
-			"badgeSuccess": "_8_uYZG_badgeSuccess",
-			"pathDialogDesc": "_8_uYZG_pathDialogDesc",
-			"badgeWarn": "_8_uYZG_badgeWarn",
-			"pathRow": "_8_uYZG_pathRow",
-			"headHint": "_8_uYZG_headHint",
-			"actions": "_8_uYZG_actions",
-			"clearBtn": "_8_uYZG_clearBtn",
-			"previewRow": "_8_uYZG_previewRow",
-			"entry": "_8_uYZG_entry",
-			"panel": "_8_uYZG_panel",
-			"pathDialogRow": "_8_uYZG_pathDialogRow",
-			"pathDialogHint": "_8_uYZG_pathDialogHint",
-			"search": "_8_uYZG_search",
-			"more": "_8_uYZG_more",
-			"pathDialog": "_8_uYZG_pathDialog",
 			"filterChip": "_8_uYZG_filterChip",
+			"list": "_8_uYZG_list",
+			"footFail": "_8_uYZG_footFail",
+			"search": "_8_uYZG_search",
+			"moreEnd": "_8_uYZG_moreEnd",
+			"panel": "_8_uYZG_panel",
 			"footActions": "_8_uYZG_footActions",
-			"time": "_8_uYZG_time",
+			"badge": "_8_uYZG_badge",
 			"badgeDebug": "_8_uYZG_badgeDebug",
-			"catDiagnostics": "_8_uYZG_catDiagnostics",
-			"logList": "_8_uYZG_logList",
-			"catSystem": "_8_uYZG_catSystem",
+			"pathDialogReset": "_8_uYZG_pathDialogReset",
+			"catBadge": "_8_uYZG_catBadge",
+			"filterChipActive": "_8_uYZG_filterChipActive",
+			"catInstall": "_8_uYZG_catInstall",
+			"headActions": "_8_uYZG_headActions",
+			"time": "_8_uYZG_time",
+			"message": "_8_uYZG_message",
+			"more": "_8_uYZG_more",
+			"badgeSuccess": "_8_uYZG_badgeSuccess",
+			"pathText": "_8_uYZG_pathText",
+			"head": "_8_uYZG_head",
+			"footCount": "_8_uYZG_footCount",
+			"actions": "_8_uYZG_actions",
+			"badgeError": "_8_uYZG_badgeError",
+			"badgeWarn": "_8_uYZG_badgeWarn",
+			"pathDraft": "_8_uYZG_pathDraft",
+			"catUpdate": "_8_uYZG_catUpdate",
 			"empty": "_8_uYZG_empty",
-			"pathDraft": "_8_uYZG_pathDraft"
+			"linkBtn": "_8_uYZG_linkBtn",
+			"event": "_8_uYZG_event",
+			"clearBtn": "_8_uYZG_clearBtn",
+			"pathDialogHint": "_8_uYZG_pathDialogHint",
+			"logList": "_8_uYZG_logList",
+			"pathRow": "_8_uYZG_pathRow",
+			"foot": "_8_uYZG_foot",
+			"catDiagnostics": "_8_uYZG_catDiagnostics",
+			"headHint": "_8_uYZG_headHint",
+			"entry": "_8_uYZG_entry",
+			"pathDialogDesc": "_8_uYZG_pathDialogDesc",
+			"pathDialogRow": "_8_uYZG_pathDialogRow",
+			"pathLabel": "_8_uYZG_pathLabel",
+			"pathDialog": "_8_uYZG_pathDialog",
+			"filterBar": "_8_uYZG_filterBar",
+			"catUninstall": "_8_uYZG_catUninstall",
+			"btn": "_8_uYZG_btn",
+			"pathDialogFoot": "_8_uYZG_pathDialogFoot",
+			"previewRow": "_8_uYZG_previewRow",
+			"badgeInfo": "_8_uYZG_badgeInfo",
+			"catSettings": "_8_uYZG_catSettings",
+			"catSystem": "_8_uYZG_catSystem",
+			"searchInput": "_8_uYZG_searchInput",
+			"footPath": "_8_uYZG_footPath"
 		};
 		//#endregion
 		//#region src/client/components/modals/LogsModal.tsx
@@ -7389,7 +7613,7 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 		* 插件中心板块：把目录数据管道、后台任务队列与反馈状态接在一起。数据/队列逻辑在 hooks/，
 		* 渲染交给本目录下的小型展示组件；本文件托管各弹窗/Toast 与板块级复制动作。
 		*/
-		function PluginHubSection({ t: _hostT, locale }) {
+		function PluginHubSection({ t: _hostT, locale, hostAi, closeSettings }) {
 			const { lang, langKey, langPath, t, toggleLang } = useLanguage(locale);
 			const catalog = useCatalog(lang);
 			/** 设置状态：服务端 hub-settings.json 持久化，本地乐观更新即时生效 */
@@ -7664,6 +7888,14 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 					return ok;
 				}
 			};
+			const copyErrorLog = async (text) => {
+				const copied = await doCopy(text);
+				if (copied) setToast({
+					id: Date.now(),
+					kind: "errCopied"
+				});
+				return copied;
+			};
 			/** 命令行安装目标是否已安装（与服务端 already 判定同一套规则）：GitHub 地址按仓库身份匹配
 			*  （归一化后比对已装项的 repo/spec），npm 包名按依赖 key 直查。命中 → 弹窗转「更新」语义
 			*  （mode=update 放行覆盖重装），避免重复点击撞 409 报错。 */
@@ -7880,7 +8112,7 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 				openSection: settingsSection,
 				onConsumedOpenSection: () => setSettingsSection(null)
 			}), showHubUpdate && (0, react.createElement)(HubUpdateModal, {
-				info: catalog.hubUpdateTarget ?? catalog.hubUpdateInfo ?? { version: "2.5.3" },
+				info: catalog.hubUpdateTarget ?? catalog.hubUpdateInfo ?? { version: "2.6.0" },
 				state: catalog.hubUpdateState,
 				currentVersion: catalog.hubCurrentVersion,
 				lang,
@@ -7903,19 +8135,15 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 				t,
 				onClose: () => setShowAbout(false)
 			}), showNotifications && (0, react.createElement)(NotificationsModal, {
+				hostAi,
+				onAiDraftOpened: closeSettings,
 				records: notifications,
 				tasks: queue.queue,
 				pendingRestarts: queue.pendingRestarts,
 				t,
 				env,
 				onClose: () => setShowNotifications(false),
-				onCopy: (text) => {
-					doCopy(text);
-					setToast({
-						id: Date.now(),
-						kind: "errCopied"
-					});
-				},
+				onCopy: copyErrorLog,
 				onClear: () => setNotifications(clearNotifications()),
 				onRemove: (id) => setNotifications(removeNotification(id)),
 				onUpdate: (repo) => {
@@ -8111,6 +8339,8 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 				toast,
 				t
 			}), errorMsg && (0, react.createElement)(ErrorModal, {
+				hostAi,
+				onAiDraftOpened: closeSettings,
 				message: errorMsg.message,
 				repo: errorMsg.repo,
 				action: errorMsg.action,
@@ -8118,13 +8348,7 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 				attempts: errorMsg.attempts,
 				t,
 				env,
-				onCopy: (text) => {
-					doCopy(text);
-					setToast({
-						id: Date.now(),
-						kind: "errCopied"
-					});
-				},
+				onCopy: copyErrorLog,
 				onRunDiagnostics: openDiagnostics,
 				onClose: () => setErrorMsg(null)
 			}), showRestartConfirm && (0, react.createElement)(RestartConfirmModal, {
@@ -8172,6 +8396,23 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 				en
 			}), `${NS}: dictionaries`);
 			const t = ctx.locale.bind(NS);
+			let hostAi;
+			ctx.inject?.([
+				"connection",
+				"remote",
+				"remote.models",
+				"workspaces",
+				"sessions",
+				"uiWorkspace",
+				"conversation"
+			], (services) => {
+				const { connection, conversation, remote, workspaces, sessions, uiWorkspace } = services;
+				if (!connection?.state?.subscribe || !remote?.models?.catalog || !workspaces?.list?.subscribe || !sessions?.create || !sessions.retain || !uiWorkspace?.openSession || !conversation?.input?.for) return;
+				hostAi = createHostAiDiagnostics(services);
+				return () => {
+					hostAi = void 0;
+				};
+			});
 			ctx.slots.inject("settings.section", () => ctx.slots.register({
 				name: "settings.section",
 				id: NS,
@@ -8182,9 +8423,11 @@ window.__ModuleLoader__.load({ id: "dsh-plugin", factory: (require) => {
 					t,
 					locale: ctx.locale
 				})
-			}, () => (0, react.createElement)(PluginHubSection, {
+			}, ({ close }) => (0, react.createElement)(PluginHubSection, {
 				t,
-				locale: ctx.locale
+				locale: ctx.locale,
+				hostAi,
+				closeSettings: close
 			})));
 		}
 		//#endregion
