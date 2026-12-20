@@ -15,7 +15,7 @@ import { CloseIcon, ConfirmIcon, CopyIcon, LinkIcon } from '../ui/icons.tsx'
 import { ProgressView } from './ProgressView.tsx'
 import { installCommandOf } from '../../logic/install-command.ts'
 import { pluginDetailUrl, pluginIssueUrl, pluginSiteUrl, hubIssueUrl } from '../../logic/urls.ts'
-import { classifyFailure, formatFailureMessage, missingRegistryPackageOf, npmTooLowVersion, pnpmPolicyHintOf, pnpmPolicyHintParams, registryMissingHintOf, unreachableTargetOf, registryHostOf, authRegistryHostOf, exclusiveProfileOf, desktopCliFallbackOf, dshTooOldInfoOf, unresolvedBundleOf, missingLocalDirOf } from '../../logic/failures.ts'
+import { classifyFailure, formatFailureMessage, missingRegistryPackageOf, npmTooLowVersion, pnpmPolicyHintOf, pnpmPolicyHintParams, registryMissingHintOf, unreachableTargetOf, registryHostOf, authRegistryHostOf, exclusiveProfileOf, desktopCliFallbackOf, dshTooOldInfoOf, unresolvedBundleOf, missingLocalDirOf, silentExitCodeOf } from '../../logic/failures.ts'
 import type { FailureAction } from '../../logic/failures.ts'
 
 /** 完成结果视图：绿色对勾 + 标题/描述；
@@ -358,8 +358,8 @@ export function ErrorModal({ message, repo, action, command, attempts, t, env, o
   /** 网络不通时的「去系统诊断」直达按钮：跳到设置 → 系统诊断跑连通性检测（由宿主提供） */
   onRunDiagnostics?: () => void
 }) {
-  // 失败归类：装不上 = 插件分发/依赖的问题，一律引导提 Issue
   const failureKind = classifyFailure(message)
+  const silentCode = failureKind === 'hub' && !desktopCliFallbackOf(message) ? silentExitCodeOf(message) : null
   // 动作词：标题、徽标与提示里的 {action} 统一取这一个词
   const actionWord = t(action === 'uninstall' ? 'actionUninstall' : action === 'update' ? 'actionUpdate' : 'actionInstall')
   // 服务端 [npm-too-low] 标记里带的本机 npm 版本（无标记为 null，提示文案降级为「怀疑」）
@@ -416,10 +416,10 @@ export function ErrorModal({ message, repo, action, command, attempts, t, env, o
           // 报错信息完整展示（可滚动），比失败记录的预览看得更多
           h('pre', { className: styles.errorBox }, displayMessage),
           // 统一失败卡片头部：报错类型 + 一句话原因（各类型的具体指引仍在下面的分支里）
-          h('div', { className: styles.failKindTitle }, t(`failKind_${failureKind}`, failureKind === 'hostIncompatible'
+          h('div', { className: styles.failKindTitle }, silentCode !== null ? t('failSilentExitTitle') : t(`failKind_${failureKind}`, failureKind === 'hostIncompatible'
             ? { version: /incompatible with dsh\s+([^\s:;,]+)/i.exec(message)?.[1] ?? '' }
             : undefined)),
-          failureKind === 'hostIncompatible'
+          failureKind === 'hostIncompatible' || silentCode !== null
             ? null
             : h('div', { className: styles.failReason }, t(`failReason_${failureKind}`)),
           // npm 内部崩溃（edgesOut）＋ 本机 npm 版本过低：npm 自身已知缺陷，不是插件问题 ——
@@ -726,17 +726,23 @@ export function ErrorModal({ message, repo, action, command, attempts, t, env, o
                   }, t('failMisjudgeLink')),
                 ]) : null,
               ])
-              : h('div', null, [
-                // 未分类（hub）：不归到插件作者，改为引导到插件中心仓库分诊
-                h('div', { className: styles.failPrepareHint }, t('failUnclassifiedHint', { action: actionWord })),
-                h('a', {
-                  className: styles.failBigIssue,
+              : (() => {
+                const report = h('a', {
+                  className: silentCode === null ? styles.failBigIssue : styles.failMisjudgeLink,
                   href: hubIssueUrl(repo, message, env, command, attempts, 'triage', action),
                   target: '_blank',
                   rel: 'noopener noreferrer',
-                  title: t('failHubIssueHint'),
-                }, t('failHubIssueBig')),
-              ]),
+                }, t('failHubIssueBig'))
+                return h('div', null, [
+                  h('div', { className: styles.failPrepareHint }, silentCode === null
+                    ? t('failUnclassifiedHint', { action: actionWord })
+                    : t('failSilentExitHint', { code: silentCode })),
+                  silentCode === null ? report : h('details', null, [
+                    h('summary', null, t('failSilentExitEscalate')),
+                    report,
+                  ]),
+                ])
+              })(),
         ),
         h('div', { className: styles.modalActions },
           h('button', { className: styles.restartLater, onClick: onClose }, t('errorClose')),

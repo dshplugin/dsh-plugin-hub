@@ -36,6 +36,16 @@ test('hubIssueUrl: #1192 桌面引导缺失且静默退出时保留回退线索'
     assert.match(params.get(key)!, /desktop CLI bootstrap not found/)
     assert.doesNotMatch(params.get(key)!, /cause unclassified/)
   }
-  assert.match(report(silent).get('title')!, /cause unclassified/)
+  assert.match(report(silent).get('title')!, /exited with code 1 without diagnostic output/)
   assert.match(report(`${marker}\nerror: profile "desktop" is managed exclusively by the Electron application`).get('title')!, /managed only/)
+})
+
+test('hubIssueUrl: Windows Web 静默退出码 5 保留事实，明确根因未定', () => {
+  const silent = '[exit 5] (no output captured)\n[no-output] the update command exited with code 5 and printed nothing but its wrapper line | registry: registry.npmmirror.com'
+  const report = (log: string) => new URL(hubIssueUrl('example/plugin', log, null, undefined, undefined, 'triage', 'update')).searchParams
+  assert.match(report(silent).get('title')!, /update command exited with code 5 without diagnostic output/i)
+  assert.match(report(silent).get('body')!, /underlying cause is still unknown/)
+  assert.doesNotMatch(report(silent).get('title')!, /access denied|cause unclassified/i)
+  assert.doesNotMatch(report(silent + '\nError: EACCES: permission denied').get('title')!, /without diagnostic output/)
+  assert.match(report('[no-output] the update command timed out').get('title')!, /cause unclassified/)
 })

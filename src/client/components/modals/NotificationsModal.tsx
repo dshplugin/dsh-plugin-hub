@@ -14,7 +14,7 @@ import type { MouseEvent } from 'react'
 import styles from '../../styles/Modal.module.css'
 import type { EnvInfo, Translate } from '../../types.ts'
 import type { NotificationRecord } from '../../logic/failures.ts'
-import { actionOfRecord, classifyFailure, formatFailureMessage, missingRegistryPackageOf, npmTooLowVersion, pnpmPolicyHintOf, pnpmPolicyHintParams, registryMissingHintOf, unreachableTargetOf, registryHostOf, authRegistryHostOf, exclusiveProfileOf, desktopCliFallbackOf, dshTooOldInfoOf, unresolvedBundleOf, missingLocalDirOf } from '../../logic/failures.ts'
+import { actionOfRecord, classifyFailure, formatFailureMessage, missingRegistryPackageOf, npmTooLowVersion, pnpmPolicyHintOf, pnpmPolicyHintParams, registryMissingHintOf, unreachableTargetOf, registryHostOf, authRegistryHostOf, exclusiveProfileOf, desktopCliFallbackOf, dshTooOldInfoOf, unresolvedBundleOf, missingLocalDirOf, silentExitCodeOf } from '../../logic/failures.ts'
 import type { PendingRestart, QueueTask } from '../../hooks/useTaskQueue.ts'
 import { pluginIssueUrl, pluginSiteUrl, hubIssueUrl } from '../../logic/urls.ts'
 import { CloseIcon } from '../ui/icons.tsx'
@@ -255,11 +255,12 @@ export function NotificationsModal({ records, tasks, pendingRestarts, t, env, on
                   // 统一失败卡片头部：报错类型 + 一句话原因（具体指引在下面的分支里）
                   !r.ok && (() => {
                     const k = classifyFailure(r.message)
+                    const silentExit = k === 'hub' && !desktopCliFallbackOf(r.message) && silentExitCodeOf(r.message) !== null
                     return h('div', null, [
-                      h('div', { className: styles.failKindTitle }, t(`failKind_${k}`, k === 'hostIncompatible'
+                      h('div', { className: styles.failKindTitle }, silentExit ? t('failSilentExitTitle') : t(`failKind_${k}`, k === 'hostIncompatible'
                         ? { version: /incompatible with dsh\s+([^\s:;,]+)/i.exec(r.message ?? '')?.[1] ?? '' }
                         : undefined)),
-                      k === 'hostIncompatible' ? null : h('div', { className: styles.failReason }, t(`failReason_${k}`)),
+                      k === 'hostIncompatible' || silentExit ? null : h('div', { className: styles.failReason }, t(`failReason_${k}`)),
                     ])
                   })(),
                   // 每条失败记录是一个独立卡片：头部（状态/仓库/时间/复制完整日志）→ 修复或提 Issue 动作。
@@ -595,16 +596,21 @@ export function NotificationsModal({ records, tasks, pendingRestarts, t, env, on
                         ]) : null,
                       ])
                     }
-                    // 未知失败：不归到插件作者，改为引导到插件中心仓库排查
+                    const silentCode = desktopCliFallbackOf(r.message) ? null : silentExitCodeOf(r.message)
+                    const report = h('a', {
+                      className: silentCode === null ? styles.failBigIssue : styles.failMisjudgeLink,
+                      href: hubIssueUrl(shownRepo || r.repo, r.message, env, r.command, r.attempts, 'triage', action),
+                      target: '_blank',
+                      rel: 'noopener noreferrer',
+                    }, t('failHubIssueBig'))
                     return h('div', null, [
-                      h('div', { className: styles.failPrepareHint }, t('failUnclassifiedHint', { action: actionWord })),
-                      h('a', {
-                        className: styles.failBigIssue,
-                        href: hubIssueUrl(shownRepo || r.repo, r.message, env, r.command, r.attempts, 'triage', action),
-                        target: '_blank',
-                        rel: 'noopener noreferrer',
-                        title: t('failHubIssueHint'),
-                      }, t('failHubIssueBig')),
+                      h('div', { className: styles.failPrepareHint }, silentCode === null
+                        ? t('failUnclassifiedHint', { action: actionWord })
+                        : t('failSilentExitHint', { code: silentCode })),
+                      silentCode === null ? report : h('details', null, [
+                        h('summary', null, t('failSilentExitEscalate')),
+                        report,
+                      ]),
                     ])
                   })(),
                 ),

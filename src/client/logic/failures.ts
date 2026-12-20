@@ -469,6 +469,12 @@ export function coreErrorCode(message: string): string | null {
   return m ? m[0].replace(/^\[|\]$/g, '') : null
 }
 
+/** 只读安装器生成的静默退出标记。进程退出码与 Windows 文件系统错误码不是同一类证据。 */
+export function silentExitCodeOf(message: string): string | null {
+  return /^\[no-output\][^\r\n|]*?\bexited with code (\d+)(?=\s|$)/m.exec(message)?.[1] ?? null
+}
+
+
 /** 「包在 registry 不存在」失败的提示变体：服务端用官方源复核过（会注入 `[registry-mirror-lag]`）
  *  时，说明包在官方源上存在、是本机镜像源未同步 → 提示换源；否则按「profile 残留依赖」提示
  *  （删掉 profile 里那条依赖即可）。 */

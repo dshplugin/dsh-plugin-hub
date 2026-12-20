@@ -314,6 +314,9 @@ export const zh = {
   failHubIssueBig: '反馈给插件中心排查',
   // 未知失败补充：不归到插件作者，引导到插件中心仓库排查
   failUnclassifiedHint: '{action}失败，原因未能自动识别。这通常不是插件自身的问题（可能与本机环境或插件中心有关），请将错误信息反馈给插件中心，由维护者排查。',
+  failSilentExitHint: '命令以退出码 {code} 结束，未提供能判断原因的错误信息。先复制完整日志。若使用 Web 版，在运行 DSH 的同一台机器上执行日志中的同一条命令。终端也失败时，先根据终端错误排查 DSH 或本机环境。若只有在插件中心失败，或仍无法判断，可展开下方反馈入口。多个插件出现同样症状时，只需反馈一条。',
+  failSilentExitTitle: '命令退出，缺少诊断信息',
+  failSilentExitEscalate: '只有插件中心失败，或仍无法判断？',
   // 插件中心自身状态类消息（插件未安装 / 不在此处卸载 / 已在队列中）：已安装列表与实读快照不同步，非插件问题，不引导提 Issue
   failHubStateHint: '插件列表状态已过期或与本地不一致：这次{action}的目标可能已经在列表里了（要升级请点「更新」），也可能已经不在已安装列表中，或已在队列中。这不是插件本身的问题 —— 请刷新页面后重试。',
   // 超时被强杀，可能其实已生效：给提示，不引导提 Issue。措辞动作中性（卸载场景说「已经装上了」不通）
@@ -833,6 +836,9 @@ export const en = {
   failHubIssueBig: 'Report to the Plugin Hub for triage',
   // 未知失败补充：不投插件作者，改投插件中心仓库分诊
   failUnclassifiedHint: 'The {action} failed and the cause could not be identified automatically. This is usually not the plugin itself (it may relate to your local environment or the Plugin Hub). Please report the error to the Plugin Hub so the maintainers can triage it.',
+  failSilentExitHint: 'The command exited with code {code} without enough output to identify the cause. Copy the full log. If you use DSH Web, run the same command from the log on the machine running DSH. If it also fails in the terminal, use that error to check DSH or the local environment first. If only the Plugin Hub fails, or the cause is still unclear, expand the reporting option below. One report is enough when several plugins fail the same way.',
+  failSilentExitTitle: 'Command exited without diagnostic output',
+  failSilentExitEscalate: 'Only fails in Plugin Hub, or still unclear?',
   // 插件中心自身的状态守卫消息（未安装 / 不在此处卸载 / 已在队列中 / 已安装）：已装列表与实读快照不同步 —— 不是插件问题，不引导提 Issue
   failHubStateHint: 'The plugin list is out of date or out of sync: the target of this {action} may already be in the list (use "Update" to upgrade), may no longer be in the installed list, or may already be queued. This is not a plugin problem — refresh the page and retry.',
   // 命令跑满本机时限被强杀：可能其实已生效（安装器超时后会复核已装列表）—— 给可行动提示，不引导提 Issue

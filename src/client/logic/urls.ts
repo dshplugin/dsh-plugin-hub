@@ -8,7 +8,7 @@
  */
 import type { EnvInfo, HubPlugin, LocaleId } from '../types.ts'
 import { GITHUB_URL, HUB_REPO, PLUGIN_VERSION, SITE_URL } from './constants.ts'
-import { MAX_CORE_CHARS, actionWordEn, actionWordZh, classifyFailure, coreErrorCode, desktopCliFallbackOf, pnpmPolicyHintOf, summarizeError } from './failures.ts'
+import { MAX_CORE_CHARS, actionWordEn, actionWordZh, classifyFailure, coreErrorCode, desktopCliFallbackOf, pnpmPolicyHintOf, silentExitCodeOf, summarizeError } from './failures.ts'
 import { executedCommandOf } from './install-command.ts'
 import type { FailureAction, FailureKind } from './failures.ts'
 
@@ -255,10 +255,15 @@ export function hubIssueUrl(
   action: FailureAction = 'install',
 ): string {
   const kind = classifyFailure(message)
-  // #1192：回退只说明执行路径，不能据此断言 desktop 档拒绝了安装。
-  const reason = kind === 'hub' && desktopCliFallbackOf(message) && /\[no-output\]/i.test(message)
-    ? `${actionWordEn(action)} failed after PATH fallback (desktop CLI bootstrap not found, no output)`
-    : reasonTitleOf(kind, action)
+  // 只有缺少更具体的错误时，才报告进程退出方式。
+  const silentExitCode = kind === 'hub' ? silentExitCodeOf(message) : null
+  const desktopFallback = kind === 'hub' && desktopCliFallbackOf(message) && /\[no-output\]/i.test(message)
+  let reason = reasonTitleOf(kind, action)
+  if (desktopFallback) {
+    reason = `${actionWordEn(action)} failed after PATH fallback (desktop CLI bootstrap not found, no output)`
+  } else if (silentExitCode !== null) {
+    reason = `${actionWordEn(action)} command exited with code ${silentExitCode} without diagnostic output`
+  }
   const executed = executedCommandOf(command, attempts)
   const zhWord = actionWordZh(action)
   const repo = pluginRepo && pluginRepo.trim() !== '' ? pluginRepo.trim() : 'unknown'
@@ -272,6 +277,9 @@ export function hubIssueUrl(
       '## Summary',
       `- Auto-classified cause: ${reason}`,
       `- Target plugin: \`${repo}\``,
+      ...(silentExitCode !== null && !desktopFallback
+        ? ['- Diagnosis: the process exit code is known; the underlying cause is still unknown. Please include one redacted full notification log and the result of running the same command directly in the same environment.']
+        : []),
       ...(code ? [`- Key error: \`${code}\``] : []),
       // 为什么投递到这里而非插件仓库：只有确有证据是插件自身构建/分发失败（pluginPrepare、
       // 或自动放行 allowBuilds 重试后仍失败的构建拦截）才投插件仓库
