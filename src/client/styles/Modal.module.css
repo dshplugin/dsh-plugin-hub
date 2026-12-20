@@ -1826,3 +1826,10 @@ a.failRepo:hover .failRepoUrl {
 .detailStatusText {
   font-weight: 500;
 }
+
+.aiDiagnosticsActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}

@@ -38,7 +38,7 @@ import { CloseIcon, ConfirmIcon } from './ui/icons.tsx'
 import type { InstalledItem } from '../logic/installed.ts'
 import { issueRepoOf, packageNameOf, pluginOfItem } from '../logic/installed.ts'
 
-export function PluginHubSection({ t: _hostT, locale }: SectionProps) {
+export function PluginHubSection({ t: _hostT, locale, hostAi }: SectionProps) {
   const { lang, langKey, langPath, t, toggleLang } = useLanguage(locale)
   const catalog = useCatalog(lang)
   /** 设置状态：服务端 hub-settings.json 持久化，本地乐观更新即时生效 */
@@ -611,6 +611,7 @@ export function PluginHubSection({ t: _hostT, locale }: SectionProps) {
     // 安装/卸载任务通知中心：本地持久化的成败清单，随时可回来查看/复制/清空；
     // 进行中的任务（实时进度）与待重启插件也一并展示，关掉任务弹窗后仍可盯着
     showNotifications && h(NotificationsModal, {
+      hostAi,
       records: notifications,
       tasks: queue.queue,
       pendingRestarts: queue.pendingRestarts,
@@ -842,6 +843,7 @@ export function PluginHubSection({ t: _hostT, locale }: SectionProps) {
     toast && h(Toast, { toast, t }),
     // 操作失败：完整错误弹窗（重复安装、CLI 失败、请求错误等），可复制并去插件仓库反馈
     errorMsg && h(ErrorModal, {
+      hostAi,
       message: errorMsg.message,
       repo: errorMsg.repo,
       action: errorMsg.action,

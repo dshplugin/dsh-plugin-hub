@@ -7,6 +7,9 @@
  * 自我锁定，随后切到只有一个动作的结果视图 —— 常见情况给「完成」（关闭时刷新页面即生效），
  * 刷新解决不了的少数情况才给单个「立即重启」。
  */
+import { aiDiagnosticPrompt } from '../../logic/ai-diagnostics.ts'
+import type { HostAiDiagnostics } from '../../logic/host-ai-diagnostics.ts'
+import { AiDiagnosticsActions } from './AiDiagnosticsActions.tsx'
 import { createElement as h } from 'react'
 import type { MouseEvent } from 'react'
 import styles from '../../styles/Modal.module.css'
@@ -344,7 +347,7 @@ export function UninstallModal(props: UninstallModalProps) {
 }
 
 /** 安装/更新/卸载失败弹窗：标题、徽标、提示文案与 issue 正文都按传入的动作取词。 */
-export function ErrorModal({ message, repo, action, command, attempts, t, env, onCopy, onClose, onRunDiagnostics }: {
+export function ErrorModal({ message, repo, action, command, attempts, t, env, onCopy, onClose, onRunDiagnostics, hostAi }: {
   message: string
   repo: string | null
   action: FailureAction
@@ -353,6 +356,7 @@ export function ErrorModal({ message, repo, action, command, attempts, t, env, o
   attempts?: string[]
   t: Translate
   env: EnvInfo | null
+  hostAi?: HostAiDiagnostics
   onCopy: (text: string) => void
   onClose: () => void
   /** 网络不通时的「去系统诊断」直达按钮：跳到设置 → 系统诊断跑连通性检测（由宿主提供） */
@@ -411,7 +415,6 @@ export function ErrorModal({ message, repo, action, command, attempts, t, env, o
               )
             })() : null,
             // 复制按钮放最上面、浅灰隐蔽；报错正文不允许鼠标选择复制，只能点这里
-            h('button', { className: styles.errorCopySoft, onClick: () => onCopy(copyText) }, t('errorCopy')),
           ),
           // 报错信息完整展示（可滚动），比失败记录的预览看得更多
           h('pre', { className: styles.errorBox }, displayMessage),
@@ -745,6 +748,10 @@ export function ErrorModal({ message, repo, action, command, attempts, t, env, o
               })(),
         ),
         h('div', { className: styles.modalActions },
+          h(AiDiagnosticsActions, {
+            t, hostAi, copyLog: () => onCopy(copyText),
+            prompt: () => aiDiagnosticPrompt(t, { message, action, repo, env, command, attempts }),
+          }),
           h('button', { className: styles.restartLater, onClick: onClose }, t('errorClose')),
         ),
       ),

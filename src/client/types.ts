@@ -1,3 +1,5 @@
+import type { HostAiDiagnostics, HostAiServices } from './logic/host-ai-diagnostics.ts'
+
 /**
  * DSH Plugin Hub — the community plugin marketplace for DeepSeek Harness.
  * Website: https://dsh-plugin.org
@@ -38,9 +40,11 @@ export interface HubClientContext {
   effect(callback: () => unknown, label?: string): void
   slots: SlotsService
   locale: LocaleService
+  inject?(services: string[], callback: (ctx: HostAiServices) => void | (() => void)): void
 }
 
 export interface SectionProps {
+  hostAi?: HostAiDiagnostics
   t: Translate
   locale: LocaleService
 }

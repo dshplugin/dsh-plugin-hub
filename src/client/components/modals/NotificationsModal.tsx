@@ -9,6 +9,9 @@
  * 结果也不会丢失。每条带圆形状态徽标（成功绿勾、失败红叉，白色图形）与消息文本；
  * 失败项保留复制/修复/提 Issue 动作。由头部入口按钮（「设置」tab 之后）打开。
  */
+import { aiDiagnosticPrompt } from '../../logic/ai-diagnostics.ts'
+import type { HostAiDiagnostics } from '../../logic/host-ai-diagnostics.ts'
+import { AiDiagnosticsActions } from './AiDiagnosticsActions.tsx'
 import { createElement as h, useState } from 'react'
 import type { MouseEvent } from 'react'
 import styles from '../../styles/Modal.module.css'
@@ -52,7 +55,7 @@ function BadgeGlyph({ ok }: { ok: boolean }) {
     }))
 }
 
-export function NotificationsModal({ records, tasks, pendingRestarts, t, env, onClose, onCopy, onClear, onRemove, onUpdate, onIgnoreUpdate, cancelTask, restarting, onRestart, onRunDiagnostics, resolveRepo }: {
+export function NotificationsModal({ records, tasks, pendingRestarts, t, env, onClose, onCopy, hostAi, onClear, onRemove, onUpdate, onIgnoreUpdate, cancelTask, restarting, onRestart, onRunDiagnostics, resolveRepo }: {
   records: NotificationRecord[]
   /** 进行中的安装/卸载任务（实时进度，与队列弹窗同一数据源） */
   tasks: QueueTask[]
@@ -62,6 +65,7 @@ export function NotificationsModal({ records, tasks, pendingRestarts, t, env, on
   env: EnvInfo | null
   onClose: () => void
   onCopy: (text: string) => void
+  hostAi?: HostAiDiagnostics
   onClear: () => void
   /** 删除单条通知记录 */
   onRemove: (id: number) => void
@@ -219,10 +223,6 @@ export function NotificationsModal({ records, tasks, pendingRestarts, t, env, on
                           // 保证通知永不只剩一句「安装/更新成功」没有名字 —— 只是不给官网外链（查不到不敢乱跳）
                           : h('span', { className: styles.failRepo, title: r.repo }, r.repo))
                       : null,
-                    !r.ok && h('button', {
-                      className: styles.failCopy,
-                      onClick: () => onCopy(formatFailureMessage(r.message)),
-                    }, t('failCopy')),
                     // 成功通知：时间戳在行右侧，与图标/文字垂直居中，卡片保持单行内容
                     r.ok
                       ? h('span', {
@@ -252,6 +252,14 @@ export function NotificationsModal({ records, tasks, pendingRestarts, t, env, on
                       onClick: (e: MouseEvent<HTMLButtonElement>) => { e.stopPropagation(); setConfirmRemoveId(r.id) },
                     }, h(CloseIcon)),
                   ),
+                  !r.ok && h(AiDiagnosticsActions, {
+                    t, hostAi,
+                    copyLog: () => onCopy([r.command, ...(r.attempts ?? []), formatFailureMessage(r.message)].filter(Boolean).join('\n')),
+                    prompt: () => aiDiagnosticPrompt(t, {
+                      action: actionOfRecord(r), repo: shownRepo || r.repo, message: r.message,
+                      env, command: r.command, attempts: r.attempts,
+                    }),
+                  }),
                   // 统一失败卡片头部：报错类型 + 一句话原因（具体指引在下面的分支里）
                   !r.ok && (() => {
                     const k = classifyFailure(r.message)
