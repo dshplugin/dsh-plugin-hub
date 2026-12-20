@@ -4,10 +4,11 @@ import type { Translate } from '../../types.ts'
 import type { HostAiDiagnostics } from '../../logic/host-ai-diagnostics.ts'
 import styles from '../../styles/Modal.module.css'
 
-export function AiDiagnosticsActions({ t, prompt, hostAi, log, onCopy }: {
+export function AiDiagnosticsActions({ t, prompt, hostAi, log, onCopy, onAiDraftOpened }: {
   t: Translate
   prompt: () => string
   hostAi?: HostAiDiagnostics
+  onAiDraftOpened?: () => void
   log: () => string
   onCopy: (text: string) => Promise<boolean>
 }) {
@@ -48,7 +49,8 @@ export function AiDiagnosticsActions({ t, prompt, hostAi, log, onCopy }: {
         setFailed(false)
         try {
           const opened = await hostAi.openDraft(prompt())
-          if (!opened) {
+          if (opened) onAiDraftOpened?.()
+          else {
             setAvailable(false)
             setFailed(true)
           }

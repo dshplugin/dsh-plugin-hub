@@ -32,7 +32,7 @@ export interface LocaleService {
 /** 本插件用到的 slots 服务子集。 */
 export interface SlotsService {
   inject(slot: string, register: () => unknown): void
-  register(meta: Record<string, unknown>, component: () => unknown): unknown
+  register(meta: Record<string, unknown>, component: (props: { close?: () => void }) => unknown): unknown
 }
 
 /** 本插件依赖的客户端 cordis 上下文形态（结构化）。 */
@@ -45,6 +45,7 @@ export interface HubClientContext {
 
 export interface SectionProps {
   hostAi?: HostAiDiagnostics
+  closeSettings?: () => void
   t: Translate
   locale: LocaleService
 }

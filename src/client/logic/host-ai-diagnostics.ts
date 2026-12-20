@@ -17,8 +17,14 @@ export interface HostAiServices {
       }>
     }
   }
+  workspaces: {
+    list: {
+      getSnapshot(): { items: readonly { workspaceId: string }[] }
+      subscribe(listener: () => void): () => void
+    }
+  }
   sessions: {
-    create(): Promise<string>
+    create(options: { workspaceId: string }): Promise<string>
     retain(id: string, options: { source: 'controllerOperation'; connection: false }): {
       binding: { ctx: unknown }
       release(): void
@@ -28,8 +34,9 @@ export interface HostAiServices {
   conversation: { input: { for(ctx: unknown): { setDraft(text: string): void } } }
 }
 
-export function createHostAiDiagnostics({ connection, remote, sessions, uiWorkspace, conversation }: HostAiServices) {
-  const connected = () => connection.isLoopback && connection.state.getSnapshot() === 'connected'
+export function createHostAiDiagnostics({ connection, remote, workspaces, sessions, uiWorkspace, conversation }: HostAiServices) {
+  const workspaceId = () => workspaces.list.getSnapshot().items[0]?.workspaceId
+  const connected = () => workspaceId() !== undefined && connection.isLoopback && connection.state.getSnapshot() === 'connected'
   let checking: Promise<boolean> | undefined
   let opening = false
 
@@ -63,14 +70,20 @@ export function createHostAiDiagnostics({ connection, remote, sessions, uiWorksp
 
   return {
     connected,
-    subscribe: (listener: () => void) => connection.state.subscribe(listener),
+    subscribe(listener: () => void) {
+      const unsubscribeConnection = connection.state.subscribe(listener)
+      const unsubscribeWorkspaces = workspaces.list.subscribe(listener)
+      return () => { unsubscribeConnection(); unsubscribeWorkspaces() }
+    },
     available,
     async openDraft(prompt: string): Promise<boolean> {
       if (opening) return false
       opening = true
       try {
         if (!await available()) return false
-        const id = await sessions.create()
+        const workspace = workspaceId()
+        if (!workspace) return false
+        const id = await sessions.create({ workspaceId: workspace })
         if (!connected()) return false
         const ref = sessions.retain(id, { source: 'controllerOperation', connection: false })
         try {

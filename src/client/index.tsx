@@ -23,9 +23,9 @@ export function apply(ctx: HubClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), `${NS}: dictionaries`)
   const t = ctx.locale.bind(NS)
   let hostAi: HostAiDiagnostics | undefined
-  ctx.inject?.(['connection', 'remote', 'remote.models', 'sessions', 'uiWorkspace', 'conversation'], (services) => {
-    const { connection, conversation, remote, sessions, uiWorkspace } = services
-    if (!connection?.state?.subscribe || !remote?.models?.catalog ||
+  ctx.inject?.(['connection', 'remote', 'remote.models', 'workspaces', 'sessions', 'uiWorkspace', 'conversation'], (services) => {
+    const { connection, conversation, remote, workspaces, sessions, uiWorkspace } = services
+    if (!connection?.state?.subscribe || !remote?.models?.catalog || !workspaces?.list?.subscribe ||
         !sessions?.create || !sessions.retain || !uiWorkspace?.openSession || !conversation?.input?.for) return
     hostAi = createHostAiDiagnostics(services)
     return () => { hostAi = undefined }
@@ -37,5 +37,5 @@ export function apply(ctx: HubClientContext): void {
     label: () => t('nav'),
     locale: NS,
     inject: () => ({ t, locale: ctx.locale }),
-  }, () => h(PluginHubSection, { t, locale: ctx.locale, hostAi })))
+  }, ({ close }) => h(PluginHubSection, { t, locale: ctx.locale, hostAi, closeSettings: close })))
 }

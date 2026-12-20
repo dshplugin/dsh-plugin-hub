@@ -347,7 +347,7 @@ export function UninstallModal(props: UninstallModalProps) {
 }
 
 /** 安装/更新/卸载失败弹窗：标题、徽标、提示文案与 issue 正文都按传入的动作取词。 */
-export function ErrorModal({ message, repo, action, command, attempts, t, env, onCopy, onClose, onRunDiagnostics, hostAi }: {
+export function ErrorModal({ message, repo, action, command, attempts, t, env, onCopy, onClose, onRunDiagnostics, hostAi, onAiDraftOpened }: {
   message: string
   repo: string | null
   action: FailureAction
@@ -357,6 +357,7 @@ export function ErrorModal({ message, repo, action, command, attempts, t, env, o
   t: Translate
   env: EnvInfo | null
   hostAi?: HostAiDiagnostics
+  onAiDraftOpened?: () => void
   onCopy: (text: string) => Promise<boolean>
   onClose: () => void
   /** 网络不通时的「去系统诊断」直达按钮：跳到设置 → 系统诊断跑连通性检测（由宿主提供） */
@@ -748,7 +749,7 @@ export function ErrorModal({ message, repo, action, command, attempts, t, env, o
         ),
         h('div', { className: styles.modalActions },
           h(AiDiagnosticsActions, {
-            t, hostAi, onCopy, log: () => copyText,
+            t, hostAi, onCopy, onAiDraftOpened, log: () => copyText,
             prompt: () => aiDiagnosticPrompt(t, { message, action, repo, env, command, attempts }),
           }),
           h('button', { className: styles.restartLater, onClick: onClose }, t('errorClose')),

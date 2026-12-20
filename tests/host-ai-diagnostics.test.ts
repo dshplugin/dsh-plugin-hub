@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { createHostAiDiagnostics } from '../src/client/logic/host-ai-diagnostics.ts'
 import type { HostAiServices } from '../src/client/logic/host-ai-diagnostics.ts'
 
-function fixture({ local = true, online = true, hasModel = true } = {}) {
+function fixture({ local = true, online = true, hasModel = true, hasWorkspace = true } = {}) {
   const calls: string[] = []
   const services: HostAiServices = {
     connection: {
@@ -20,8 +20,12 @@ function fixture({ local = true, online = true, hasModel = true } = {}) {
         },
       }
     } } },
+    workspaces: { list: {
+      getSnapshot: () => ({ items: hasWorkspace ? [{ workspaceId: 'test-workspace' }] : [] }),
+      subscribe: () => () => {},
+    } },
     sessions: {
-      create: async () => { calls.push('create'); return 'new-session' },
+      create: async ({ workspaceId }) => { calls.push('create:' + workspaceId); return 'new-session' },
       retain: id => {
         calls.push('retain:' + id)
         return { binding: { ctx: id }, release: () => { calls.push('release') } }
@@ -39,11 +43,11 @@ test('AI availability never passes a prompt, creates a session, or sends a messa
   assert.equal(await ai.available(), true)
   assert.deepEqual(calls, ['catalog'])
   assert.equal(await ai.openDraft('diagnose'), true)
-  assert.deepEqual(calls, ['catalog', 'catalog', 'create', 'retain:new-session', 'draft:new-session:diagnose', 'open:new-session', 'release'])
+  assert.deepEqual(calls, ['catalog', 'catalog', 'create:test-workspace', 'retain:new-session', 'draft:new-session:diagnose', 'open:new-session', 'release'])
 })
 
 test('only local, connected Hosts with a routable default model enable AI diagnostics', async () => {
-  for (const options of [{ local: false }, { online: false }, { hasModel: false }]) {
+  for (const options of [{ local: false }, { online: false }, { hasModel: false }, { hasWorkspace: false }]) {
     const { services, calls } = fixture(options)
     const ai = createHostAiDiagnostics(services)
     assert.equal(await ai.available(), false)
@@ -57,7 +61,7 @@ test('failed draft preparation releases the new binding and does not navigate', 
   services.conversation.input.for = () => ({ setDraft: () => { throw new Error('composer unavailable') } })
   const ai = createHostAiDiagnostics(services)
   await assert.rejects(ai.openDraft('diagnose'), /composer unavailable/)
-  assert.deepEqual(calls, ['catalog', 'create', 'retain:new-session', 'release'])
+  assert.deepEqual(calls, ['catalog', 'create:test-workspace', 'retain:new-session', 'release'])
 })
 
 test('a catalog result from a disconnected Host does not enable AI', async () => {

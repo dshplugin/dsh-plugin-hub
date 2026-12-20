@@ -55,7 +55,7 @@ function BadgeGlyph({ ok }: { ok: boolean }) {
     }))
 }
 
-export function NotificationsModal({ records, tasks, pendingRestarts, t, env, onClose, onCopy, hostAi, onClear, onRemove, onUpdate, onIgnoreUpdate, cancelTask, restarting, onRestart, onRunDiagnostics, resolveRepo }: {
+export function NotificationsModal({ records, tasks, pendingRestarts, t, env, onClose, onCopy, hostAi, onAiDraftOpened, onClear, onRemove, onUpdate, onIgnoreUpdate, cancelTask, restarting, onRestart, onRunDiagnostics, resolveRepo }: {
   records: NotificationRecord[]
   /** 进行中的安装/卸载任务（实时进度，与队列弹窗同一数据源） */
   tasks: QueueTask[]
@@ -66,6 +66,7 @@ export function NotificationsModal({ records, tasks, pendingRestarts, t, env, on
   onClose: () => void
   onCopy: (text: string) => Promise<boolean>
   hostAi?: HostAiDiagnostics
+  onAiDraftOpened?: () => void
   onClear: () => void
   /** 删除单条通知记录 */
   onRemove: (id: number) => void
@@ -253,7 +254,7 @@ export function NotificationsModal({ records, tasks, pendingRestarts, t, env, on
                     }, h(CloseIcon)),
                   ),
                   !r.ok && h(AiDiagnosticsActions, {
-                    t, hostAi, onCopy,
+                    t, hostAi, onCopy, onAiDraftOpened,
                     log: () => [r.command, ...(r.attempts ?? []), formatFailureMessage(r.message)].filter(Boolean).join('\n'),
                     prompt: () => aiDiagnosticPrompt(t, {
                       action: actionOfRecord(r), repo: shownRepo || r.repo, message: r.message,
