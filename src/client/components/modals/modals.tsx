@@ -357,7 +357,7 @@ export function ErrorModal({ message, repo, action, command, attempts, t, env, o
   t: Translate
   env: EnvInfo | null
   hostAi?: HostAiDiagnostics
-  onCopy: (text: string) => void
+  onCopy: (text: string) => Promise<boolean>
   onClose: () => void
   /** 网络不通时的「去系统诊断」直达按钮：跳到设置 → 系统诊断跑连通性检测（由宿主提供） */
   onRunDiagnostics?: () => void
@@ -414,7 +414,6 @@ export function ErrorModal({ message, repo, action, command, attempts, t, env, o
                 h('span', { className: styles.failRepoUrl }, url.replace(/^https?:\/\//, '').split('?')[0]),
               )
             })() : null,
-            // 复制按钮放最上面、浅灰隐蔽；报错正文不允许鼠标选择复制，只能点这里
           ),
           // 报错信息完整展示（可滚动），比失败记录的预览看得更多
           h('pre', { className: styles.errorBox }, displayMessage),
@@ -749,7 +748,7 @@ export function ErrorModal({ message, repo, action, command, attempts, t, env, o
         ),
         h('div', { className: styles.modalActions },
           h(AiDiagnosticsActions, {
-            t, hostAi, copyLog: () => onCopy(copyText),
+            t, hostAi, onCopy, log: () => copyText,
             prompt: () => aiDiagnosticPrompt(t, { message, action, repo, env, command, attempts }),
           }),
           h('button', { className: styles.restartLater, onClick: onClose }, t('errorClose')),

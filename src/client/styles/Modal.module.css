@@ -1833,3 +1833,9 @@ a.failRepo:hover .failRepoUrl {
   align-items: center;
   gap: 8px;
 }
+
+.aiDiagnosticsManualCopy {
+  flex-basis: 100%;
+  min-width: 0;
+  user-select: text;
+}

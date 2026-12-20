@@ -300,6 +300,12 @@ export function PluginHubSection({ t: _hostT, locale, hostAi }: SectionProps) {
     }
   }
 
+  const copyErrorLog = async (text: string) => {
+    const copied = await doCopy(text)
+    if (copied) setToast({ id: Date.now(), kind: 'errCopied' })
+    return copied
+  }
+
   /** 命令行安装目标是否已安装（与服务端 already 判定同一套规则）：GitHub 地址按仓库身份匹配
    *  （归一化后比对已装项的 repo/spec），npm 包名按依赖 key 直查。命中 → 弹窗转「更新」语义
    *  （mode=update 放行覆盖重装），避免重复点击撞 409 报错。 */
@@ -618,10 +624,7 @@ export function PluginHubSection({ t: _hostT, locale, hostAi }: SectionProps) {
       t,
       env,
       onClose: () => setShowNotifications(false),
-      onCopy: (text) => {
-        doCopy(text)
-        setToast({ id: Date.now(), kind: 'errCopied' })
-      },
+      onCopy: copyErrorLog,
       onClear: () => setNotifications(clearNotifications()),
       onRemove: (id: number) => setNotifications(removeNotification(id)),
       // 更新提醒通知：点击直接进该插件的更新确认弹窗（与已安装列表「更新」同一流程）
@@ -851,10 +854,7 @@ export function PluginHubSection({ t: _hostT, locale, hostAi }: SectionProps) {
       attempts: errorMsg.attempts,
       t,
       env,
-      onCopy: (text: string) => {
-        doCopy(text)
-        setToast({ id: Date.now(), kind: 'errCopied' })
-      },
+      onCopy: copyErrorLog,
       // 网络不通错误的「去系统诊断」直达：关错误弹窗 → 设置 → 系统诊断
       onRunDiagnostics: openDiagnostics,
       onClose: () => setErrorMsg(null),

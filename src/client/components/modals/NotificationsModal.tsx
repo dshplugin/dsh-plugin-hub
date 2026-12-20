@@ -64,7 +64,7 @@ export function NotificationsModal({ records, tasks, pendingRestarts, t, env, on
   t: Translate
   env: EnvInfo | null
   onClose: () => void
-  onCopy: (text: string) => void
+  onCopy: (text: string) => Promise<boolean>
   hostAi?: HostAiDiagnostics
   onClear: () => void
   /** 删除单条通知记录 */
@@ -253,8 +253,8 @@ export function NotificationsModal({ records, tasks, pendingRestarts, t, env, on
                     }, h(CloseIcon)),
                   ),
                   !r.ok && h(AiDiagnosticsActions, {
-                    t, hostAi,
-                    copyLog: () => onCopy([r.command, ...(r.attempts ?? []), formatFailureMessage(r.message)].filter(Boolean).join('\n')),
+                    t, hostAi, onCopy,
+                    log: () => [r.command, ...(r.attempts ?? []), formatFailureMessage(r.message)].filter(Boolean).join('\n'),
                     prompt: () => aiDiagnosticPrompt(t, {
                       action: actionOfRecord(r), repo: shownRepo || r.repo, message: r.message,
                       env, command: r.command, attempts: r.attempts,

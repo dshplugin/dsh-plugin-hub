@@ -1,18 +1,21 @@
 import { createElement as h, useEffect, useRef, useState } from 'react'
+import type { FocusEvent } from 'react'
 import type { Translate } from '../../types.ts'
 import type { HostAiDiagnostics } from '../../logic/host-ai-diagnostics.ts'
 import styles from '../../styles/Modal.module.css'
 
-export function AiDiagnosticsActions({ t, prompt, hostAi, copyLog }: {
+export function AiDiagnosticsActions({ t, prompt, hostAi, log, onCopy }: {
   t: Translate
   prompt: () => string
   hostAi?: HostAiDiagnostics
-  copyLog: () => void
+  log: () => string
+  onCopy: (text: string) => Promise<boolean>
 }) {
   const [available, setAvailable] = useState(false)
   const [opening, setOpening] = useState(false)
   const [failed, setFailed] = useState(false)
   const openingRef = useRef(false)
+  const [manualCopy, setManualCopy] = useState<string | null>(null)
 
   useEffect(() => {
     setAvailable(false)
@@ -62,8 +65,20 @@ export function AiDiagnosticsActions({ t, prompt, hostAi, copyLog }: {
       key: 'copy',
       type: 'button',
       className: available ? styles.restartLater : styles.restartNow,
-      onClick: copyLog,
+      onClick: async () => {
+        const text = log()
+        setManualCopy(await onCopy(text) ? null : text)
+      },
     }, t('aiDiagnosticsCopy')),
+    manualCopy !== null ? h('textarea', {
+      key: 'manualCopy',
+      className: styles.aiDiagnosticsManualCopy,
+      'aria-label': t('aiDiagnosticsManualCopy'),
+      readOnly: true,
+      rows: 4,
+      value: manualCopy,
+      onFocus: (event: FocusEvent<HTMLTextAreaElement>) => event.currentTarget.select(),
+    }) : null,
     failed ? h('div', { key: 'error', role: 'status', className: styles.failPrepareHint }, t('aiDiagnosticsUnavailable')) : null,
   ])
 }
