@@ -18,15 +18,12 @@ export type InstallChannel = 'npm'
 /** 宿主绑定与组件内字典共用的翻译函数签名。 */
 export type Translate = (key: string, params?: Record<string, string | number>) => string
 
-/** 本插件用到的 locale 服务子集。 */
+/** 本插件用到的 locale 服务子集：只读宿主语言（Hub 语言开关不得写宿主 locale，#1354）。 */
 export interface LocaleService {
   register(namespace: string, dicts: { zh: Record<string, string>; en: Record<string, string> }): unknown
   bind(namespace: string): (key: string, params?: Record<string, string | number>) => string
   getSnapshot(): { active: LocaleId }
   subscribe(fn: () => void): () => void
-  /** 切换宿主（系统）语言偏好：Hub 语言跟随宿主，右上角语言按钮直接写入宿主偏好，
-   *  宿主左侧菜单/设置弹窗与 Hub 面板一起切换，与宿主语言保持一致 */
-  setLocale(id: string): void
 }
 
 /** 本插件用到的 slots 服务子集。 */
