@@ -31,3 +31,25 @@ export function nextLocaleOf(lang: string): LocaleId {
   const index = SHIPPED_LOCALES.indexOf(dictKeyOf(lang))
   return SHIPPED_LOCALES[(index + 1) % SHIPPED_LOCALES.length]
 }
+
+/**
+ * Hub 面板自己的语言状态（#1354）：只读宿主的 active 快照作为初始/默认语言，
+ * 用户在 Hub 里点语言开关后只在本地切换；绝不调用宿主的 locale.setLocale。
+ * 这样 Hub 语言与宿主全局语言解耦，宿主菜单/设置弹窗保持原语言。
+ */
+export interface HubLanguageState {
+  /** 当前 Hub 界面语言：未手动选择时跟随宿主，否则使用 Hub 内的选择。 */
+  current(): LocaleId
+  /** 切到 Hub 内的下一门字典语言；只更新本地选择。 */
+  toggle(): void
+}
+
+export function createHubLanguageState(host: { getSnapshot(): { active: string } }): HubLanguageState {
+  let choice: LocaleId | null = null
+  return {
+    current: () => choice ?? dictKeyOf(host.getSnapshot().active),
+    toggle: () => {
+      choice = nextLocaleOf(choice ?? host.getSnapshot().active)
+    },
+  }
+}
