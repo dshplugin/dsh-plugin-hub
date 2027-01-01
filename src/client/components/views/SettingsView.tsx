@@ -30,6 +30,9 @@ import type { HubSettings } from '../../hooks/useSettings.ts'
 /** 设置分组导航 key：顺序即展示顺序。导出供外部（如错误弹窗「去系统诊断」）跳转指定分组。 */
 export type SettingsSection = 'updates' | 'security' | 'diagnostics' | 'logs' | 'reset'
 
+/** 代理自动侦测状态：idle=未配置/未知；checking=探测中；proxy=代理在线；direct=自动直连；invalid=地址无法解析；off=开关关闭 */
+type ProxyAutoState = 'idle' | 'checking' | 'proxy' | 'direct' | 'invalid' | 'off'
+
 /** npm 镜像源预设：空串 = 未配置（跟随用户本机 npm 配置，本插件不注入任何 registry）。
  *  只提供常见国内顶级镜像下拉，不做自定义输入 —— 想用其它镜像直接在 ~/.npmrc 配置即可。 */
 const MIRROR_PRESETS: Array<{ value: string; labelKey: string }> = [
@@ -95,15 +98,46 @@ export function SettingsView({ t, settings, update, reset, env, onCopy, openSect
   const [proxyProbeReason, setProxyProbeReason] = useState<string | null>(null)
   const proxyProbeTimer = useRef<number | null>(null)
   const proxyProbeSeq = useRef(0)
+  // —— 代理自动侦测：服务端 /proxy-status 做 TCP 端口探测，提示「代理在线」还是「自动直连」
+  const [proxyAuto, setProxyAuto] = useState<ProxyAutoState>('idle')
+  const proxyAutoTimer = useRef<number | null>(null)
+  const proxyAutoSeq = useRef(0)
   // 卸载时清掉未触发的防抖计时器，避免卸载后 setState
   useEffect(() => () => {
     if (proxyProbeTimer.current !== null) window.clearTimeout(proxyProbeTimer.current)
+    if (proxyAutoTimer.current !== null) window.clearTimeout(proxyAutoTimer.current)
     proxyProbeSeq.current += 1
+    proxyAutoSeq.current += 1
   }, [])
   // 设置被外部重置（恢复默认/清空代理）时同步清掉探测状态，避免残留过期的「不通」提示
   useEffect(() => {
     if (settings.proxy === '') { setProxyProbe('idle'); setProxyProbeReason(null) }
   }, [settings.proxy])
+  // 地址 / 自动侦测开关变化后（含首次进入设置页）防抖重测端口是否在监听
+  useEffect(() => {
+    if (proxyAutoTimer.current !== null) window.clearTimeout(proxyAutoTimer.current)
+    proxyAutoSeq.current += 1
+    if (!settings.autoDetectProxy) { setProxyAuto('off'); return }
+    const v = settings.proxy.trim()
+    if (v === '') { setProxyAuto('idle'); return }
+    setProxyAuto('checking')
+    const seq = proxyAutoSeq.current
+    proxyAutoTimer.current = window.setTimeout(() => {
+      void fetch('/dsh-plugin-hub/proxy-status?fresh=1', { cache: 'no-store' })
+        .then((res) => res.json())
+        .then((data: { supported?: boolean; available?: boolean | null }) => {
+          if (seq !== proxyAutoSeq.current) return
+          if (data.supported === false) { setProxyAuto('invalid'); return }
+          setProxyAuto(data.available === true ? 'proxy' : 'direct')
+        })
+        .catch(() => {
+          if (seq === proxyAutoSeq.current) setProxyAuto('idle')
+        })
+    }, 650)
+    return () => {
+      if (proxyAutoTimer.current !== null) window.clearTimeout(proxyAutoTimer.current)
+    }
+  }, [settings.proxy, settings.autoDetectProxy])
 
   const probeProxyNow = (value: string) => {
     const v = value.trim()
@@ -150,6 +184,16 @@ export function SettingsView({ t, settings, update, reset, env, onCopy, openSect
   const activeNav = NAV.find((n) => n.key === section) ?? NAV[0]
 
   // —— 各分组的设置卡片（一页一个 card，内部一行一设置） ——
+
+  const proxyAutoHint = proxyAuto === 'checking'
+    ? h('div', { className: styles.proxyHint }, t('proxyAutoChecking'))
+    : proxyAuto === 'proxy'
+      ? h('div', { className: `${styles.proxyHint} ${styles.proxyHintOk}` }, t('proxyAutoProxy'))
+      : proxyAuto === 'direct'
+        ? h('div', { className: styles.proxyHint }, t('proxyAutoDirect'))
+        : proxyAuto === 'invalid'
+          ? h('div', { className: `${styles.proxyHint} ${styles.proxyHintFail}` }, t('proxyAutoInvalid'))
+          : null
 
   const updatesCard = h('div', { className: styles.card },
     h(SettingRow, {
@@ -209,7 +253,18 @@ export function SettingsView({ t, settings, update, reset, env, onCopy, openSect
               ? h('div', { className: `${styles.proxyHint} ${styles.proxyHintFail}` },
                 proxyProbeReason === 'tlsRevocation' ? t('proxyCheckRevocation') : t('proxyCheckFail'))
               : null,
+        proxyAutoHint,
       ),
+    }),
+    // 自动侦测开关：手填代理未在监听时自动直连
+    h(SettingRow, {
+      title: t('settingsProxyAutoDetect'),
+      desc: t('settingsProxyAutoDetectDesc'),
+      children: h(Toggle, {
+        checked: settings.autoDetectProxy,
+        onChange: (v) => update({ autoDetectProxy: v }),
+        title: t('settingsProxyAutoDetect'),
+      }),
     }),
   )
 

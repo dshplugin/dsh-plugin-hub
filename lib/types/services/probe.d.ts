@@ -34,6 +34,11 @@ export declare function curlCompressedUnsupported(code: number | null, stderr: s
 /** stderr 是否指向 Schannel 取不到证书吊销信息（据此归因为环境 TLS 问题，而非网络不通）。 */
 export declare function tlsRevocationBlocked(stderr: string): boolean;
 /**
+ * 把代理决策写进子进程环境：proxy 为空串 = 明确直连 —— 必须删掉宿主继承来的代理变量，
+ * 否则 curl/git/pnpm 仍会读环境里的旧代理，「代理侦测到没开就自动直连」会失效。
+ */
+export declare function applyProxyEnv(env: NodeJS.ProcessEnv, proxy: string): NodeJS.ProcessEnv;
+/**
  * 从 `reg query … /v ProxyServer` 的输出里解析出 `http://host:port`；解析不出返回 null。
  * 注册表里的值常见三种写法：`http://127.0.0.1:10793`（带 scheme）、`127.0.0.1:10793`、
  * `http=host:port;https=host:port`（按协议分别配置）。

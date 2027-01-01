@@ -10,7 +10,8 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { githubRepoOf } from '../services/install/install.ts'
 import { loadSettings } from '../services/settings.ts'
-import { fetchViaCurl, systemProxy } from '../services/probe.ts'
+import { fetchViaCurl } from '../services/probe.ts'
+import { resolveProxy } from '../services/proxy-detect.ts'
 import { CATALOG_CACHE_TTL_MS, requireMethod, sendJson, type WebRoute, type WebServerService } from './shared.ts'
 
 /** 磁盘缓存内容：原始响应字符串 + 写入时间戳（TTL 判定用）。 */
@@ -139,10 +140,9 @@ export function registerCatalogRoutes(webServer: WebServerService, profile: stri
         // 「npm / git / 目录数据请求统一走该代理」的设置文案因此真实生效。
         const url = new URL(request.url ?? '/', 'http://localhost')
         const settings = loadSettings(profile)
-        // 代理优先级与安装/诊断一致：设置里的代理 → 系统代理 → 环境变量 → 直连
-        const proxy = settings.proxy !== ''
-          ? settings.proxy
-          : (systemProxy() ?? process.env.HTTPS_PROXY ?? process.env.https_proxy ?? '')
+        // 代理优先级与安装/诊断一致：设置里的代理 → 系统代理 → 环境变量 → 直连；
+        // 开启自动侦测时，手填代理没在监听就自动直连
+        const proxy = await resolveProxy(settings)
         const isStats = url.searchParams.get('stats') === '1'
         // 目录语言：只有中文目录和英文目录两份。除 zh 以外的界面语言（en 等）
         // 都取英文目录，避免非中文用户拿到中文插件描述。

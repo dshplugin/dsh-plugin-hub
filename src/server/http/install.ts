@@ -9,7 +9,8 @@
 import { githubRepoOf, globalNpmPackagesOf, hasQueuedTarget, installTargetOf, startPluginMutation, validPackageName, type LoaderHandle } from '../services/install/install.ts'
 import { recordResolvedNpmPackage } from '../services/profile/installed-versions.ts'
 import { isDshNpmPackageForRepo } from '../services/install/npm-resolve.ts'
-import { probeUrl, systemProxy } from '../services/probe.ts'
+import { applyProxyEnv, probeUrl } from '../services/probe.ts'
+import { resolveProxy } from '../services/proxy-detect.ts'
 import { loadSettings, type HubSettings } from '../services/settings.ts'
 import { registryCandidates, registryHost, registryProtocol, userNpmRegistry } from '../services/install/registry-fallback.ts'
 import { lookupReleaseAge } from '../services/npm-release-age.ts'
@@ -18,17 +19,11 @@ import { readInstalled } from './catalog.ts'
 import { COMMAND_TIMEOUT_MS, readJsonBody, requireTrustedPost, sendJson, type WebRoute, type WebServerService } from './shared.ts'
 
 /** 安装/卸载 CLI 的子进程环境：原样传递宿主环境并注入 HTTP(S) 代理，
- *  代理来源与诊断一致（设置代理 → 系统代理 → 宿主 env）；registry 由任务队列按候选源逐次注入。 */
-function mutationEnv(settings: HubSettings): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env, CI: 'true' }
-  const proxy = settings.proxy !== '' ? settings.proxy : (systemProxy() ?? '')
-  if (proxy !== '') {
-    env.HTTP_PROXY = proxy
-    env.HTTPS_PROXY = proxy
-    env.http_proxy = proxy
-    env.https_proxy = proxy
-  }
-  return env
+ *  代理来源与诊断一致（设置代理 → 系统代理 → 宿主 env），开启自动侦测时
+ *  手填代理没在监听就自动直连（清掉继承来的代理变量）；registry 由任务队列按候选源逐次注入。 */
+async function mutationEnv(settings: HubSettings): Promise<NodeJS.ProcessEnv> {
+  const proxy = await resolveProxy(settings)
+  return applyProxyEnv({ ...process.env, CI: 'true' }, proxy)
 }
 
 export function registerInstallRoutes(webServer: WebServerService, profile: string, loader: LoaderHandle | undefined): WebRoute[] {
@@ -68,10 +63,9 @@ export function registerInstallRoutes(webServer: WebServerService, profile: stri
           const lang = typeof body === 'object' && body !== null && (body as { lang?: unknown }).lang === 'zh'
             ? 'zh'
             : 'en'
-          // 代理规则与诊断/安装通道一致：设置里的代理 → 系统代理 → 环境变量 → 直连。
-          const effectiveProxy = settings.proxy !== ''
-            ? settings.proxy
-            : (systemProxy() ?? process.env.HTTPS_PROXY ?? process.env.https_proxy ?? '')
+          // 代理规则与诊断/安装通道一致：设置里的代理 → 系统代理 → 环境变量 → 直连；
+          // 开启自动侦测时，手填代理没在监听就自动直连。
+          const effectiveProxy = await resolveProxy(settings)
           // 安装用的 npm 源：设置里显式选择优先；未配置时读本机 npm 配置（与诊断同一套规则）。
           // 只有公共源允许失败后换源；自定义/内网源保持单一候选，避免私有包名泄露给公共源。
           const registries = registryCandidates(
@@ -109,7 +103,7 @@ export function registerInstallRoutes(webServer: WebServerService, profile: stri
               displayTarget: identity,
               globalNpm,
               timeoutMs: COMMAND_TIMEOUT_MS,
-              env: mutationEnv(settings),
+              env: await mutationEnv(settings),
               // 候选源（首选在前）：任务内遇到传输层失败时按顺序换源重试
               registries,
               // 全局 npm 安装由 NPM 包卡片/官方命令发起：日志体现入口渠道
@@ -222,7 +216,7 @@ export function registerInstallRoutes(webServer: WebServerService, profile: stri
             // 运行中 loader：安装成功后把新插件热加载进 loader，非桌面端 + 纯服务端插件无需重启即生效
             loader,
             timeoutMs: COMMAND_TIMEOUT_MS,
-            env: mutationEnv(settings),
+            env: await mutationEnv(settings),
             // 候选源（首选在前）：任务内遇到传输层失败时按顺序换源重试
             registries: ordered,
             installSpec,
@@ -272,7 +266,7 @@ export function registerInstallRoutes(webServer: WebServerService, profile: stri
             // 运行中 loader：卸载成功后主动移除条目，立即生效、无需重启
             loader,
             timeoutMs: COMMAND_TIMEOUT_MS,
-            env: mutationEnv(loadSettings(profile)),
+            env: await mutationEnv(loadSettings(profile)),
           })
           sendJson(response, 200, { ok: true, task: task.id })
         } catch (error) {
