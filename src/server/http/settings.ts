@@ -10,6 +10,7 @@ import { dirname } from 'node:path'
 import { loadSettings, saveSettings, resetSettings } from '../services/settings.ts'
 import { appendLog, customLogFile } from '../services/log.ts'
 import { readJsonBody, requireTrustedPost, sendJson, type WebRoute, type WebServerService } from './shared.ts'
+import { clearProxyDetectionCache } from '../services/proxy-detect.ts'
 
 export function registerSettingsRoutes(webServer: WebServerService, profile: string): WebRoute[] {
   return [
@@ -28,9 +29,11 @@ export function registerSettingsRoutes(webServer: WebServerService, profile: str
           // 白名单字段：只接受已知设置项，防客户端把任意键写进文件
           const patch: Record<string, unknown> = {}
           const source = typeof body === 'object' && body !== null ? body as Record<string, unknown> : {}
-          for (const key of ['checkUpdatesOnStart', 'enableNpmInstall', 'npmRegistry', 'registryFallback', 'proxy', 'logPath'] as const) {
+          for (const key of ['checkUpdatesOnStart', 'enableNpmInstall', 'npmRegistry', 'registryFallback', 'proxy', 'autoDetectProxy', 'logPath'] as const) {
             if (source[key] !== undefined) patch[key] = source[key]
           }
+          // 代理地址 / 自动侦测开关变了：丢掉旧侦测缓存，下一次请求立即按新值探测
+          if (patch.proxy !== undefined || patch.autoDetectProxy !== undefined) clearProxyDetectionCache()
           // 日志位置：非空时预建目录验证可写，失败直接 400 拦截（默认位置永远合法，空串 = 回默认）
           if (typeof patch.logPath === 'string' && patch.logPath.trim() !== '') {
             try {

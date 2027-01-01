@@ -73,16 +73,31 @@ export function tlsRevocationBlocked(stderr: string): boolean {
   return /CRYPT_E_NO_REVOCATION_CHECK|CRYPT_E_REVOCATION_OFFLINE|0x80092012/i.test(stderr)
 }
 
-/** 探测/安装同一套代理规则：curl 与 git 子进程都读 HTTP(S)_PROXY 环境变量。 */
-function proxyEnv(proxy: string): NodeJS.ProcessEnv {
-  if (proxy === '') return { ...process.env }
+/** 宿主环境里可能影响子进程走代理的变量（curl / git / npm / pnpm 各读各的写法）。 */
+const PROXY_ENV_KEYS = [
+  'HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'ALL_PROXY', 'all_proxy',
+  'npm_config_proxy', 'npm_config_https_proxy', 'NPM_CONFIG_PROXY', 'NPM_CONFIG_HTTPS_PROXY',
+] as const
+
+/**
+ * 把代理决策写进子进程环境：proxy 为空串 = 明确直连 —— 必须删掉宿主继承来的代理变量，
+ * 否则 curl/git/pnpm 仍会读环境里的旧代理，「代理侦测到没开就自动直连」会失效。
+ */
+export function applyProxyEnv(env: NodeJS.ProcessEnv, proxy: string): NodeJS.ProcessEnv {
+  for (const key of PROXY_ENV_KEYS) delete env[key]
+  if (proxy === '') return env
   return {
-    ...process.env,
+    ...env,
     HTTP_PROXY: proxy,
     HTTPS_PROXY: proxy,
     http_proxy: proxy,
     https_proxy: proxy,
   }
+}
+
+/** 探测/安装同一套代理规则：curl 与 git 子进程都读 HTTP(S)_PROXY 环境变量。 */
+function proxyEnv(proxy: string): NodeJS.ProcessEnv {
+  return applyProxyEnv({ ...process.env }, proxy)
 }
 
 /** macOS 系统代理：scutil --proxy 输出里的 HTTP(S) 代理；未开启返回 null。 */

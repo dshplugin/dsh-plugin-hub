@@ -32,7 +32,8 @@ interface RowState {
   /** 目标地址展示（registry 地址 / github.com / dsh-plugin.org） */
   display: string
   nameKey: string
-  status: 'idle' | 'running' | 'ok' | 'fail'
+  /** skipped = 服务端告知本次不测该行（如自动侦测到代理未开启，按实际直连通道诊断） */
+  status: 'idle' | 'running' | 'ok' | 'fail' | 'skipped'
   ms: number | null
   statusCode: number | null
   /** 失败细分原因：'tlsRevocation' = 证书吊销检查受阻（本机 TLS 环境问题，不是网络不通） */
@@ -99,7 +100,9 @@ export function DiagnosticsView({ t, env, proxy, onCopy }: {
             buf = buf.slice(nl + 1)
             if (raw !== '') {
               const ev = JSON.parse(raw) as { type?: string; key?: string; ms?: number | null; status?: number | null; display?: string; reason?: string | null }
-              if (ev.type === 'ok' || ev.type === 'fail') {
+              if (ev.type === 'skip') {
+                patchRows(ev.key as ProbeKey, { status: 'skipped' })
+              } else if (ev.type === 'ok' || ev.type === 'fail') {
                 patchRows(ev.key as ProbeKey, {
                   status: ev.type === 'ok' ? 'ok' : 'fail',
                   ms: typeof ev.ms === 'number' ? ev.ms : null,
@@ -128,9 +131,11 @@ export function DiagnosticsView({ t, env, proxy, onCopy }: {
     return () => runningRef.current?.abort()
   }, [run])
 
-  const anyRunning = rows.some((r) => r.status === 'running')
-  const allOk = !anyRunning && rows.every((r) => r.status === 'ok')
-  const anyFail = !anyRunning && rows.some((r) => r.status === 'fail')
+  // 被跳过的行（自动侦测代理未开启）不展示、不计入汇总
+  const visibleRows = rows.filter((r) => r.status !== 'skipped')
+  const anyRunning = visibleRows.some((r) => r.status === 'running')
+  const allOk = !anyRunning && visibleRows.every((r) => r.status === 'ok')
+  const anyFail = !anyRunning && visibleRows.some((r) => r.status === 'fail')
 
   return h('div', { className: styles.panel },
     // 最顶部：系统版本 —— 复制当前宿主版本与系统信息，提 Issue 时粘贴到正文便于复现
@@ -148,7 +153,7 @@ export function DiagnosticsView({ t, env, proxy, onCopy }: {
     ),
     // 头部：右侧「立即诊断」按钮，点击全量重测所有通道
     h('div', { className: styles.head },
-      h('span', { className: styles.headHint }, t('diagHeadHint', { n: rows.length })),
+      h('span', { className: styles.headHint }, t('diagHeadHint', { n: visibleRows.length })),
       h('button', {
         type: 'button',
         className: styles.runBtn,
@@ -156,7 +161,7 @@ export function DiagnosticsView({ t, env, proxy, onCopy }: {
         onClick: () => run(),
       }, t('diagRunAll')),
     ),
-    rows.map((r) => {
+    visibleRows.map((r) => {
       // 证书吊销检查受阻：badge 与悬浮提示都换成对症文案，避免用户朝「网络不通」方向排查
       const revokeBlocked = r.status === 'fail' && r.reason === 'tlsRevocation'
       const badge = r.status === 'running'
